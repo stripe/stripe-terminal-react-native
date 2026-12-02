@@ -25,7 +25,6 @@ Includes iOS native SDK [6.0.0](https://github.com/stripe/stripe-terminal-ios/re
 
 ### Fixes
 
-- Android: Fixed offline SetupIntents failing with `STRIPE_API_CONNECTION_ERROR` while offline. The SDK now implements the native `onSetupIntentForwarded` listener callback, and forwards its result through the new `onDidForwardSetupIntent` callback.
 - Android: `connectReader` now returns `INVALID_REQUIRED_PARAMETER` with supported values when `discoveryMethod` is missing, null, or invalid, instead of an unexpected SDK error or bridge type exception.
 - iOS: `cancelCollectPaymentMethod` now returns `CANCEL_FAILED` after successful cancellation or reader disconnection instead of reusing a stale collection handle. Addresses [#1139](https://github.com/stripe/stripe-terminal-react-native/issues/1139).
 - iOS: Repeated cancellation of payment, refund, and SetupIntent operations now returns `CANCEL_FAILED` after the operation is successfully canceled, and after SetupIntent collection or refund processing completes.
