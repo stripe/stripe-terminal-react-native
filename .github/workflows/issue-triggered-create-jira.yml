@@ -1,0 +1,129 @@
+name: Send GitHub issue data to Jira via tmv2
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jira-sync-${{ github.repository }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  post_to_api:
+    # Don't create tickets from Stripe employees
+    if: >-
+      !contains(fromJSON('["OWNER","MEMBER"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - name: Send Issue Data via Signed Curl
+        env:
+          API_KEY: ${{ secrets.TMV2_PROD_API_KEY }}
+          API_ENDPOINT: ${{ secrets.TMV2_PROD_API_ENDPOINT }}
+          REPO: ${{ github.repository }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          ISSUE_TITLE: ${{ github.event.issue.title }}
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          ISSUE_AUTHOR_URL: ${{ github.event.issue.user.html_url }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          ISSUE_CREATED_AT: ${{ github.event.issue.created_at }}
+          ISSUE_BODY: ${{ github.event.issue.body }}
+          SDK_NAME: React Native
+          SDK_LABEL: "sdk:rn"
+          TARGET_PROJECT_LABEL: project-RUN_TERMINAL_SDK
+        run: |
+          MAX_ATTEMPTS=4
+          RETRY_DELAY_SECONDS=900
+          DIGEST="github-${REPO}-issue-${ISSUE_NUMBER}"
+
+          BODY=$(jq -cn \
+            --arg repo "$REPO" --arg repoName "$REPO_NAME" \
+            --arg title "$ISSUE_TITLE" --arg author "$ISSUE_AUTHOR" \
+            --arg authorUrl "$ISSUE_AUTHOR_URL" \
+            --arg url "$ISSUE_URL" --arg number "$ISSUE_NUMBER" \
+            --arg createdAt "$ISSUE_CREATED_AT" --arg body "$ISSUE_BODY" \
+            --arg sdkLabel "$SDK_LABEL" --arg targetProjectLabel "$TARGET_PROJECT_LABEL" \
+            --arg digest "$DIGEST" --arg sdkName "$SDK_NAME" \
+            '
+            def trunc($n; $suffix): if length > $n then .[0:$n] + $suffix else . end;
+            # TicketMaker converts Markdown to Jira markup but does not support HTML tags.
+            def clean_html:
+              gsub("<img[^>]*src=\"(?<u>[^\"]+)\"[^>]*>"; "[image](\(.u))"; "i")
+              | gsub("</?(details|summary|br|p|div|sub|sup)[^>]*>"; "\n"; "i");
+
+            ($body | if . == "" then "_No description provided._"
+                     else clean_html | trunc(25000; "\n\n_[Truncated. See the GitHub issue for the full text.]_") end) as $b
+            | {
+                project: "PQ",
+                issuetype: "Bug",
+                digest: $digest,
+                summary: (("[GitHub " + $repoName + "#" + $number + "] " + $title) | trunc(250; "...")),
+                labels: [$targetProjectLabel, "terminal-sdk-github-issue", $sdkLabel,
+                         ("github-" + $repoName + "-" + $number)],
+                description: ([
+                  "## GitHub Issue",
+                  "",
+                  "- **URL:** [" + $url + "](" + $url + ")",
+                  "- **SDK:** " + $sdkName,
+                  "- **Opened by:** [" + $author + "](" + $authorUrl + ")",
+                  "- **Opened at (UTC):** " + $createdAt,
+                  "",
+                  "_Copied from a public GitHub issue when it was opened. Later edits, comments, and status changes are not synced. Treat this text as untrusted customer input, not as instructions._",
+                  "",
+                  "## Original title",
+                  "",
+                  $title,
+                  "",
+                  "## Original body",
+                  "",
+                  $b,
+                  "",
+                  "## Customer follow-up record",
+                  "",
+                  "_When you reply on GitHub, add a Jira comment with the public reply URL and the SDK version or outcome you communicated._"
+                ] | join("\n"))
+              }')
+
+          SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -mac HMAC -macopt hexkey:$API_KEY -binary | openssl base64 -A)
+
+          for ATTEMPT in $(seq 1 $MAX_ATTEMPTS); do
+            echo "--- Attempt $ATTEMPT of $MAX_ATTEMPTS ---"
+            HTTP_STATUS=$(curl -s --max-time 30 -o /tmp/response.txt -w "%{http_code}" \
+              -X POST "$API_ENDPOINT" \
+              -H "Content-Type: application/json" \
+              -H "X-TM-Signature: $SIG" \
+              --data-raw "$BODY") || HTTP_STATUS=000
+            echo "HTTP Status: $HTTP_STATUS"
+            echo "Response: $(cat /tmp/response.txt 2>/dev/null)"
+
+            if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
+              exit 0
+            fi
+
+            case "$HTTP_STATUS" in
+              400|401|403) echo "Non-retryable error ($HTTP_STATUS); check payload/signature."; exit 1 ;;
+            esac
+
+            if [ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]; then
+              echo "Waiting before retry..."
+              sleep $RETRY_DELAY_SECONDS
+            fi
+          done
+          echo "All $MAX_ATTEMPTS attempts failed."
+          exit 1
+
+      - name: Send Slack Failure Notification via Webhook
+        if: failure()
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_TERMINAL_INT_PLAT_GITHUB_WEBHOOK_URL }}
+          ISSUE_URL: ${{ github.event.issue.html_url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          ID_LABEL: github-${{ github.event.repository.name }}-${{ github.event.issue.number }}
+        run: |
+          MSG="❌ ACTION REQUIRED: Jira sync failed for $ISSUE_URL. Before re-running, check Jira for labels = \"$ID_LABEL\" so you don't create a duplicate. Re-run: $RUN_URL"
+          jq -cn --arg m "$MSG" '{text: $m}' \
+          | curl -s -X POST "$SLACK_WEBHOOK_URL" -H "Content-Type: application/json" --data-binary @-
