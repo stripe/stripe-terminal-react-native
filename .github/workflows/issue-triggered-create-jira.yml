@@ -34,7 +34,6 @@ jobs:
           ISSUE_BODY: ${{ github.event.issue.body }}
           SDK_NAME: React Native
           SDK_LABEL: "sdk:rn"
-          TARGET_PROJECT_LABEL: project-RUN_TERMINAL_SDK
         run: |
           MAX_ATTEMPTS=4
           RETRY_DELAY_SECONDS=900
@@ -46,7 +45,7 @@ jobs:
             --arg authorUrl "$ISSUE_AUTHOR_URL" \
             --arg url "$ISSUE_URL" --arg number "$ISSUE_NUMBER" \
             --arg createdAt "$ISSUE_CREATED_AT" --arg body "$ISSUE_BODY" \
-            --arg sdkLabel "$SDK_LABEL" --arg targetProjectLabel "$TARGET_PROJECT_LABEL" \
+            --arg sdkLabel "$SDK_LABEL" \
             --arg digest "$DIGEST" --arg sdkName "$SDK_NAME" \
             '
             def trunc($n; $suffix): if length > $n then .[0:$n] + $suffix else . end;
@@ -58,11 +57,11 @@ jobs:
             ($body | if . == "" then "_No description provided._"
                      else clean_html | trunc(25000; "\n\n_[Truncated. See the GitHub issue for the full text.]_") end) as $b
             | {
-                project: "PQ",
+                project: "RUN_TERMINAL_SDK",
                 issuetype: "Bug",
                 digest: $digest,
                 summary: (("[GitHub " + $repoName + "#" + $number + "] " + $title) | trunc(250; "...")),
-                labels: [$targetProjectLabel, "terminal-sdk-github-issue", $sdkLabel,
+                labels: ["terminal-sdk-github-issue", $sdkLabel,
                          ("github-" + $repoName + "-" + $number)],
                 description: ([
                   "## GitHub Issue",
@@ -92,13 +91,12 @@ jobs:
 
           for ATTEMPT in $(seq 1 $MAX_ATTEMPTS); do
             echo "--- Attempt $ATTEMPT of $MAX_ATTEMPTS ---"
-            HTTP_STATUS=$(curl -s --max-time 30 -o /tmp/response.txt -w "%{http_code}" \
+            HTTP_STATUS=$(curl -s --max-time 30 -o /dev/null -w "%{http_code}" \
               -X POST "$API_ENDPOINT" \
               -H "Content-Type: application/json" \
               -H "X-TM-Signature: $SIG" \
               --data-raw "$BODY") || HTTP_STATUS=000
             echo "HTTP Status: $HTTP_STATUS"
-            echo "Response: $(cat /tmp/response.txt 2>/dev/null)"
 
             if [ "$HTTP_STATUS" -ge 200 ] && [ "$HTTP_STATUS" -lt 300 ]; then
               exit 0
