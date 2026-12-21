@@ -1,5 +1,4 @@
 name: Send GitHub issue data to Jira via tmv2
-run-name: "Jira sync for issue #${{ github.event.issue.number }}"
 
 on:
   issues:
