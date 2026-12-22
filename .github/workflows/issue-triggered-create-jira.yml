@@ -114,14 +114,13 @@ jobs:
           echo "All $MAX_ATTEMPTS attempts failed."
           exit 1
 
-      - name: Send Slack Failure Notification via Webhook
+      - name: Annotate failure with re-run instructions
         if: failure()
         env:
-          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_TERMINAL_INT_PLAT_GITHUB_WEBHOOK_URL }}
           ISSUE_URL: ${{ github.event.issue.html_url }}
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ID_LABEL: github-${{ github.event.repository.name }}-${{ github.event.issue.number }}
         run: |
-          MSG="❌ ACTION REQUIRED: Jira sync failed for $ISSUE_URL. Before re-running, check Jira for labels = \"$ID_LABEL\" so you don't create a duplicate. Re-run: $RUN_URL"
-          jq -cn --arg m "$MSG" '{text: $m}' \
-          | curl -s -X POST "$SLACK_WEBHOOK_URL" -H "Content-Type: application/json" --data-binary @-
+          MSG="Jira sync failed for $ISSUE_URL. Before re-running, check Jira for labels = \"$ID_LABEL\" so you don't create a duplicate."
+          echo "::error title=ACTION REQUIRED: Jira sync failed::$MSG"
+          echo "### ❌ ACTION REQUIRED" >> "$GITHUB_STEP_SUMMARY"
+          echo "$MSG" >> "$GITHUB_STEP_SUMMARY"
