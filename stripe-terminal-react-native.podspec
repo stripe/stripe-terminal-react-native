@@ -30,7 +30,7 @@ Pod::Spec.new do |s|
   spm_url = File.exist?(File.join(local_spm_url, 'Package.swift')) ? local_spm_url : public_spm_url
   spm_requirement = {
     kind: 'upToNextMinorVersion',
-    minimumVersion: '6.0.0',
+    minimumVersion: '6.2.0',
   }
   spm_products = ['StripeTerminal']
 

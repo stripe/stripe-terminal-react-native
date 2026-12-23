@@ -15,11 +15,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useStripeTerminal,
+  ErrorCode,
   UpdateComponent,
   type Location,
   type Reader,
   type PaymentIntent,
-  type PaymentOption,
+  type PaymentMethodSelectionHandler,
   type QrCodeDisplayData,
 } from '@stripe/stripe-terminal-react-native';
 import type { NavigationAction } from '@react-navigation/routers';
@@ -47,6 +48,7 @@ import { AppContext } from '../AppContext';
 import type { NavigationProp } from '@react-navigation/native';
 import { showErrorAlert } from '../util/errorHandling';
 import { useQrModal } from '../components/QrModalContext';
+import { usePaymentMethodSelection } from '../components/PaymentMethodSelectionContext';
 import {
   buildTestReaderUpdate,
   getUpdateDisplayName,
@@ -64,6 +66,7 @@ export default function DiscoverReadersScreen() {
     setAutoReconnectOnUnexpectedDisconnect,
   } = useContext(AppContext);
   const { showQrModal } = useQrModal();
+  const showPaymentMethodSelection = usePaymentMethodSelection();
   const {
     simulated,
     discoveryMethod,
@@ -229,14 +232,16 @@ export default function DiscoverReadersScreen() {
     }
   };
 
-  const handlePaymentMethodSelectionRequired = (
-    _paymentIntent: PaymentIntent.Type,
-    availableOptions: PaymentOption[],
-    callback: {
-      selectPaymentOption: (paymentOptionType: string) => Promise<{ error?: StripeError }>;
-      failPaymentMethodSelection: (error?: string) => Promise<{ error?: StripeError }>;
-    }
+  const handlePaymentMethodSelectionRequired: PaymentMethodSelectionHandler = (
+    _paymentIntent,
+    availableOptions,
+    callback
   ) => {
+    if (Platform.OS === 'android') {
+      showPaymentMethodSelection(_paymentIntent, availableOptions, callback);
+      return;
+    }
+
     const buttons = availableOptions.map((option) => ({
       text: option.label || (option.type === 'card' ? 'Card' : option.paymentMethodType || 'Unknown'),
       onPress: () => {
@@ -352,7 +357,7 @@ export default function DiscoverReadersScreen() {
         testID="discovery-readers-screen"
         contentContainerStyle={styles.container}
       >
-        {discoveryMethod != 'internet' && (
+        {discoveryMethod !== 'internet' && (
           <List title="SELECT LOCATION">
             <ListItem
               onPress={() => {
@@ -479,10 +484,5 @@ const styles = StyleSheet.create({
 });
 
 function shouldShowDiscoverError(error: StripeError) {
-  if (Platform.OS === 'android') {
-    return error.code.toString() != 'USER_ERROR.CANCELED';
-  } else if (Platform.OS === 'ios') {
-    return error.code.toString() != 'Canceled';
-  }
-  return true;
+  return error.code !== ErrorCode.CANCELED;
 }

@@ -13,6 +13,22 @@ final class MappersTests: XCTestCase {
         // Put teardown code here. This method is called after the invocation of each test method in the class.
     }
 
+    func testPersistedPaymentIntentTaxHooksMapping() throws {
+        // Use the native JSON decoder, as in IntentErrorCacheTests.
+        let decoder = try XCTUnwrap(NSClassFromString("SCPPaymentIntent") as? NSObject.Type)
+        let intent = try XCTUnwrap(decoder.perform(NSSelectorFromString("decodedObjectFromJSON:"), with: [
+            "id": "pi_123", "object": "payment_intent", "amount": 1099,
+            "currency": "usd", "status": "requires_payment_method", "livemode": false,
+            "created": 1772066544, "capture_method": "manual",
+            "payment_method_types": ["card_present"],
+            "hooks": ["inputs": ["tax": ["calculation": "taxcalc_123"]]]
+        ])?.takeUnretainedValue() as? PaymentIntent)
+        let mapped = Mappers.mapFromPaymentIntent(intent, uuid: "uuid")
+        let hooks = mapped["hooks"] as? NSDictionary
+        let inputs = hooks?["inputs"] as? NSDictionary
+        XCTAssertEqual((inputs?["tax"] as? NSDictionary)?["calculation"] as? String, "taxcalc_123")
+    }
+
     func testLocationStatusMapper() {
         // bric note: Just an example, this isn't really a useful test since this mapper just maps from
         // and to constants
@@ -99,6 +115,7 @@ final class MappersTests: XCTestCase {
         XCTAssertEqual(Mappers.mapToPaymentMethodType("paypay"), PaymentMethodType.paypay)
         XCTAssertEqual(Mappers.mapToPaymentMethodType("klarna"), PaymentMethodType.klarna)
         XCTAssertEqual(Mappers.mapToPaymentMethodType("swish"), PaymentMethodType.swish)
+        XCTAssertEqual(Mappers.mapToPaymentMethodType("alipay_plus"), PaymentMethodType.alipayPlus)
         XCTAssertEqual(Mappers.mapToPaymentMethodType("adbPay"), PaymentMethodType.unknown)
     }
 
@@ -416,6 +433,15 @@ final class MappersTests: XCTestCase {
           }
     }
 
+    func testMapToSimulatedSurchargeConsentResult() {
+        XCTAssertEqual(Mappers.mapToSimulatedSurchargeConsentResult("accepted"), .accepted)
+        XCTAssertEqual(Mappers.mapToSimulatedSurchargeConsentResult("declined"), .declined)
+        XCTAssertEqual(Mappers.mapToSimulatedSurchargeConsentResult("timeout"), .timeout)
+        for input in ["Declined", "", "unknown"] {
+            XCTAssertNil(Mappers.mapToSimulatedSurchargeConsentResult(input), "Expected nil for '\(input)'")
+        }
+    }
+
     func testMapToUIImage() {
         // Simple 1x1 PNG image
         let base64Image = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
@@ -549,6 +575,20 @@ final class MappersTests: XCTestCase {
         XCTAssertEqual(config.surchargeNotice, "Test surcharge notice")
         XCTAssertEqual(config.tippingConfiguration?.eligibleAmount, 1000)
         XCTAssertEqual(config.motoConfiguration?.skipCvc, true)
+    }
+
+    func testBuildCollectPaymentIntentConfigurationWithSurchargeNoticeWithoutUpdatePaymentIntent() throws {
+        let parameterSets: [NSDictionary] = [
+            ["surchargeNotice": "Test surcharge notice"],
+            ["surchargeNotice": "Test surcharge notice", "updatePaymentIntent": false]
+        ]
+
+        for params in parameterSets {
+            let config = try Mappers.buildCollectPaymentIntentConfiguration(from: params)
+
+            XCTAssertFalse(config.updatePaymentIntent)
+            XCTAssertEqual(config.surchargeNotice, "Test surcharge notice")
+        }
     }
 
     func testBuildCollectPaymentIntentConfigurationWithSkipDonation() throws {
@@ -715,6 +755,64 @@ final class MappersTests: XCTestCase {
         XCTAssertNil(surcharge?["amount"])
         XCTAssertNil(surcharge?["status"])
         XCTAssertNil(surcharge?["maximumAmount"])
+    }
+
+    // MARK: - Surcharge Tests
+
+    func testMapFromSurchargeStatusKnownValues() {
+        XCTAssertEqual(Mappers.mapFromSurchargeStatus(NSNumber(value: SurchargeStatus.available.rawValue)), "available")
+        XCTAssertEqual(Mappers.mapFromSurchargeStatus(NSNumber(value: SurchargeStatus.unavailable.rawValue)), "unavailable")
+    }
+
+    func testMapFromSurchargeStatusUnknownValueIsNil() {
+        XCTAssertNil(Mappers.mapFromSurchargeStatus(NSNumber(value: 99)))
+    }
+
+    func testMapFromSurchargeStatusNilIsNil() {
+        XCTAssertNil(Mappers.mapFromSurchargeStatus(nil))
+    }
+
+    func testMapToSurchargeConfigurationWithConsentWithoutNotice() throws {
+        let dict: [String: Any] = [
+            "amount": UInt(100),
+            "consent": ["collection": "enabled"]
+        ]
+
+        let config = try XCTUnwrap(try Mappers.mapToSurchargeConfiguration(from: dict))
+
+        let consent = try XCTUnwrap(config.consent)
+        XCTAssertEqual(consent.collection, .enabled)
+        XCTAssertNil(consent.notice)
+    }
+
+    func testMapToSurchargeConfigurationWithZeroAmountThrowsInvalidRequiredParameter() {
+        let dict: [String: Any] = ["amount": UInt(0)]
+
+        XCTAssertThrowsError(try Mappers.mapToSurchargeConfiguration(from: dict)) { error in
+            XCTAssertEqual((error as NSError).code, ErrorCode.Code.invalidRequiredParameter.rawValue)
+        }
+    }
+
+    func testMapToSurchargeConfigurationWithConsentNoticeAtMaxLength() throws {
+        let dict: [String: Any] = [
+            "amount": UInt(100),
+            "consent": ["collection": "enabled", "notice": String(repeating: "a", count: 220)]
+        ]
+
+        let config = try XCTUnwrap(try Mappers.mapToSurchargeConfiguration(from: dict))
+
+        XCTAssertEqual(config.consent?.notice?.count, 220)
+    }
+
+    func testMapToSurchargeConfigurationWithConsentNoticeOverMaxLengthThrowsInvalidRequiredParameter() {
+        let dict: [String: Any] = [
+            "amount": UInt(100),
+            "consent": ["collection": "enabled", "notice": String(repeating: "a", count: 221)]
+        ]
+
+        XCTAssertThrowsError(try Mappers.mapToSurchargeConfiguration(from: dict)) { error in
+            XCTAssertEqual((error as NSError).code, ErrorCode.Code.invalidRequiredParameter.rawValue)
+        }
     }
 
     // MARK: - Discovery Configuration Tests

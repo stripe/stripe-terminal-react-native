@@ -39,6 +39,7 @@ import type {
   ConnectReaderParams,
   EasyConnectParams,
   PrintContent,
+  SimulatedSurchargeConsentResult,
 } from './types';
 import type { StripeError } from './types/StripeError';
 
@@ -175,6 +176,11 @@ export interface StripeTerminalSdkType {
   }>;
   setSimulatedCollectInputsResult(
     simulatedCollectInputsBehavior: string
+  ): Promise<{
+    error?: StripeError;
+  }>;
+  setSimulatedSurchargeConsentResult(
+    simulatedSurchargeConsentResult: SimulatedSurchargeConsentResult
   ): Promise<{
     error?: StripeError;
   }>;

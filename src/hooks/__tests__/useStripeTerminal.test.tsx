@@ -151,6 +151,12 @@ function spyAllFunctions({ returnWith = null }: { returnWith?: any } = {}) {
     .mockImplementation(setSimulatedCard);
 
   //
+  const setSimulatedSurchargeConsentResult = jest.fn(() => returnWith);
+  jest
+    .spyOn(functions, 'setSimulatedSurchargeConsentResult')
+    .mockImplementation(setSimulatedSurchargeConsentResult);
+
+  //
   const print = jest.fn(() => returnWith);
   jest.spyOn(functions, 'print').mockImplementation(print);
 
@@ -180,6 +186,7 @@ function spyAllFunctions({ returnWith = null }: { returnWith?: any } = {}) {
     cancelProcessRefund,
     cancelCollectSetupIntent,
     setSimulatedCard,
+    setSimulatedSurchargeConsentResult,
     print,
   };
 }
@@ -243,20 +250,72 @@ describe('useStripeTerminal.test.tsx', () => {
   });
 
   describe('Public methods are called properly', () => {
-    it('clearCachedCredentials is called', () => {
-      const clearCachedCredentials = jest.fn();
-      jest
+    it('clearCachedCredentials requires initialization before calling native code', async () => {
+      const clearCachedCredentials = jest
         .spyOn(functions, 'clearCachedCredentials')
-        .mockImplementation(clearCachedCredentials);
-
-      const ContextWrapper = createContextWrapper({});
+        .mockResolvedValue({});
+      const consoleError = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const setLoading = jest.fn();
+      let initialized = false;
+      const ContextWrapper = createContextWrapper({
+        getIsInitialized: () => initialized,
+        setLoading,
+      });
       const { result } = renderHook(() => useStripeTerminal(), {
         wrapper: ContextWrapper,
       });
 
-      result.current.clearCachedCredentials();
+      await expect(result.current.clearCachedCredentials()).rejects.toThrow(
+        'First initialize the Stripe Terminal SDK before performing any action'
+      );
+      expect(clearCachedCredentials).not.toBeCalled();
+      expect(setLoading).not.toBeCalled();
+      expect(consoleError).toBeCalledWith(
+        'First initialize the Stripe Terminal SDK before performing any action'
+      );
 
-      expect(clearCachedCredentials).toBeCalled();
+      initialized = true;
+      await expect(result.current.clearCachedCredentials()).resolves.toEqual({});
+      expect(clearCachedCredentials).toBeCalledTimes(1);
+      expect(setLoading.mock.calls).toEqual([[true], [false]]);
+      consoleError.mockRestore();
+      clearCachedCredentials.mockRestore();
+    });
+
+    it('cancelProcessSetupIntent requires initialization before calling native code', async () => {
+      const cancelProcessSetupIntent = jest
+        .spyOn(functions, 'cancelProcessSetupIntent')
+        .mockResolvedValue({});
+      const consoleError = jest
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const setLoading = jest.fn();
+      let initialized = false;
+      const ContextWrapper = createContextWrapper({
+        getIsInitialized: () => initialized,
+        setLoading,
+      });
+      const { result } = renderHook(() => useStripeTerminal(), {
+        wrapper: ContextWrapper,
+      });
+
+      await expect(result.current.cancelProcessSetupIntent()).rejects.toThrow(
+        'First initialize the Stripe Terminal SDK before performing any action'
+      );
+      expect(cancelProcessSetupIntent).not.toBeCalled();
+      expect(setLoading).not.toBeCalled();
+      expect(consoleError).toBeCalledWith(
+        'First initialize the Stripe Terminal SDK before performing any action'
+      );
+
+      initialized = true;
+      await expect(result.current.cancelProcessSetupIntent()).resolves.toEqual({});
+      expect(cancelProcessSetupIntent).toBeCalledTimes(1);
+      expect(setLoading.mock.calls).toEqual([[true], [false]]);
+      consoleError.mockRestore();
+      cancelProcessSetupIntent.mockRestore();
     });
 
     it('initialized method is called', () => {
@@ -374,6 +433,7 @@ describe('useStripeTerminal.test.tsx', () => {
         result.current.confirmPaymentIntent({} as any);
         result.current.retrieveSetupIntent('');
         result.current.setSimulatedCard('');
+        result.current.setSimulatedSurchargeConsentResult('declined');
         result.current.installAvailableUpdate();
         result.current.setReaderDisplay({} as any);
         result.current.print({} as any);
@@ -423,6 +483,7 @@ describe('useStripeTerminal.test.tsx', () => {
         await result.current.confirmPaymentIntent({} as any);
         await result.current.retrieveSetupIntent('');
         await result.current.setSimulatedCard('');
+        await result.current.setSimulatedSurchargeConsentResult('declined');
         await result.current.installAvailableUpdate();
         await result.current.setReaderDisplay({} as any);
         await result.current.print({} as any);
@@ -520,6 +581,9 @@ describe('useStripeTerminal.test.tsx', () => {
       await expect(result.current.setSimulatedCard({} as any)).resolves.toEqual(
         '_value'
       );
+      await expect(
+        result.current.setSimulatedSurchargeConsentResult('declined')
+      ).resolves.toEqual('_value');
       await expect(result.current.installAvailableUpdate()).resolves.toEqual(
         '_value'
       );

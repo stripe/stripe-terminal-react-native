@@ -4,14 +4,14 @@ import {
     StyleSheet,
     TextInput,
     Switch,
-    SafeAreaView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
     useNavigation,
     type NavigationProp,
 } from '@react-navigation/core';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
-import { Picker } from '@react-native-picker/picker';
+import DropdownPicker from '../components/DropdownPicker';
 import List from '../components/List';
 import ListItem from '../components/ListItem';
 import { DarkMode, useStripeTerminal, type TapZone, type Colors } from '@stripe/stripe-terminal-react-native';
@@ -167,13 +167,13 @@ export default function TapToPayUXScreen() {
     };
 
     return (
-        <SafeAreaView style={styles.container}>
+        <SafeAreaView edges={['bottom']} style={styles.container}>
             <KeyboardAwareScrollView
-                contentContainerStyle={styles.container}
+                contentContainerStyle={styles.scrollContainer}
                 keyboardShouldPersistTaps="always"
             >
                 <List bolded={false} topSpacing={false} title="TapZone">
-                    <Picker
+                    <DropdownPicker
                         selectedValue={inputValues.tapZoneType}
                         style={styles.picker}
                         itemStyle={styles.pickerItem}
@@ -181,14 +181,14 @@ export default function TapToPayUXScreen() {
                         onValueChange={(value) => setInputValues((state) => ({ ...state, tapZoneType: value }))}
                     >
                         {TAPZONE_TYPE.map((a) => (
-                            <Picker.Item
+                            <DropdownPicker.Item
                                 key={a.value}
                                 label={a.label}
                                 testID={a.value}
                                 value={a.value}
                             />
                         ))}
-                    </Picker>
+                    </DropdownPicker>
                 </List>
                 <List bolded={false} topSpacing={false} title="bias" visible={['above', 'below', 'left', 'right'].includes(inputValues.tapZoneType)}>
                     <TextInput
@@ -223,7 +223,7 @@ export default function TapToPayUXScreen() {
                         rightElement={
                             <Switch
                                 testID="override-color"
-                                value={inputValues.overrideColor == true}
+                                value={inputValues.overrideColor === true}
                                 onValueChange={(value) =>
                                     setInputValues((state) => ({
                                         ...state,
@@ -259,7 +259,7 @@ export default function TapToPayUXScreen() {
                     />
                 </List>
                 <List bolded={false} topSpacing={false} title="Darkmode" visible={inputValues.overrideColor}>
-                    <Picker
+                    <DropdownPicker
                         selectedValue={inputValues.darkmode}
                         style={styles.picker}
                         itemStyle={styles.pickerItem}
@@ -267,14 +267,14 @@ export default function TapToPayUXScreen() {
                         onValueChange={(value) => setInputValues((state) => ({ ...state, darkmode: value }))}
                     >
                         {DARDMODE_TYPE.map((a) => (
-                            <Picker.Item
+                            <DropdownPicker.Item
                                 key={a.value}
                                 label={a.label}
                                 testID={a.value}
                                 value={a.value}
                             />
                         ))}
-                    </Picker>
+                    </DropdownPicker>
                 </List>
                 <ListItem
                     testID="set-configuration-button"
@@ -289,6 +289,10 @@ export default function TapToPayUXScreen() {
 
 const styles = StyleSheet.create({
     container: {
+        backgroundColor: colors.light_gray,
+        flex: 1,
+    },
+    scrollContainer: {
         backgroundColor: colors.light_gray,
         flexGrow: 1,
         paddingVertical: 22,

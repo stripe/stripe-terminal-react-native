@@ -36,10 +36,6 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
     var paymentIntents: [AnyHashable : PaymentIntent] = [:]
     var setupIntents: [AnyHashable : SetupIntent] = [:]
 
-    private struct BridgeError: Error {
-        let nsError: NSError
-    }
-
     private var hasListeners = false
 
     override func startObserving() {
@@ -326,12 +322,32 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
     ) {
         let allowedValues = ["all", "none", "timeout"]
         if !allowedValues.contains(behavior.lowercased()) {
-            reject("Failed", "You must provide \(allowedValues) parameters.", nil)
+            resolve(Errors.createErrorFromRnCodeEnum(
+                rnCode: Errors.RNErrorCode.INVALID_REQUIRED_PARAMETER,
+                message: "The simulatedCollectInputsBehavior must be \"all\", \"none\", or \"timeout\"."
+            ))
             return
         }
 
         let result: SimulatedCollectInputsResult = Mappers.mapToSimulatedCollectInputsResult(behavior)
         Terminal.shared.simulatorConfiguration.simulatedCollectInputsResult = result
+        resolve([:])
+    }
+
+    @objc(setSimulatedSurchargeConsentResult:resolver:rejecter:)
+    func setSimulatedSurchargeConsentResult(
+      _ result: String,
+      resolver resolve: @escaping RCTPromiseResolveBlock,
+      rejecter reject: @escaping RCTPromiseRejectBlock
+    ) {
+        guard let consentResult = Mappers.mapToSimulatedSurchargeConsentResult(result) else {
+            resolve(Errors.createErrorFromRnCodeEnum(
+                rnCode: Errors.RNErrorCode.INVALID_REQUIRED_PARAMETER,
+                message: "The simulatedSurchargeConsentResult must be \"accepted\", \"declined\", or \"timeout\"."
+            ))
+            return
+        }
+        Terminal.shared.simulatorConfiguration.simulatedSurchargeConsentResult = consentResult
         resolve([:])
     }
 
@@ -558,7 +574,7 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
         switch discoveryMethod {
         case .bluetoothScan, .bluetoothProximity:
             guard let locationId else {
-                throw BridgeError(nsError: NSError(domain: "StripeTerminal", code: -1, userInfo: [NSLocalizedDescriptionKey: "Location ID is required for Bluetooth connection"]))
+                throw BridgeError(nsError: NSError(domain: ErrorConstants.stripeTerminalDomain, code: ErrorCode.invalidRequiredParameter.rawValue, userInfo: [NSLocalizedDescriptionKey: "Location ID is required for Bluetooth connection"]))
             }
             let builder = BluetoothConnectionConfigurationBuilder(delegate: delegate, locationId: locationId)
                .setAutoReconnectOnUnexpectedDisconnect(autoReconnectOnUnexpectedDisconnect)
@@ -573,7 +589,7 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
                 .build()
         case .tapToPay:
             guard let locationId else {
-                throw BridgeError(nsError: NSError(domain: "StripeTerminal", code: -1, userInfo: [NSLocalizedDescriptionKey: "Location ID is required for Tap to Pay connection"]))
+                throw BridgeError(nsError: NSError(domain: ErrorConstants.stripeTerminalDomain, code: ErrorCode.invalidRequiredParameter.rawValue, userInfo: [NSLocalizedDescriptionKey: "Location ID is required for Tap to Pay connection"]))
             }
             let builder = TapToPayConnectionConfigurationBuilder(delegate: delegate, locationId: locationId)
                 .setMerchantDisplayName(merchantDisplayName)
@@ -587,7 +603,7 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
             return try builder.build()
         case .usb:
             guard let locationId else {
-                throw BridgeError(nsError: NSError(domain: "StripeTerminal", code: -1, userInfo: [NSLocalizedDescriptionKey: "Location ID is required for USB connection"]))
+                throw BridgeError(nsError: NSError(domain: ErrorConstants.stripeTerminalDomain, code: ErrorCode.invalidRequiredParameter.rawValue, userInfo: [NSLocalizedDescriptionKey: "Location ID is required for USB connection"]))
             }
             let builder = UsbConnectionConfigurationBuilder(delegate: delegate, locationId: locationId)
                 .setAutoReconnectOnUnexpectedDisconnect(autoReconnectOnUnexpectedDisconnect)
@@ -767,6 +783,9 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
         }
 
         do {
+            if let hooks = try Mappers.mapToPaymentIntentHooks(params) {
+                paymentParamsBuilder.setHooks(hooks)
+            }
             if let installmentsParameters = try mapToInstallmentsParameters(paymentMethodOptions) {
                 cardPresentParamsBuilder.setInstallments(installmentsParameters)
             }
@@ -912,7 +931,7 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
     @objc(retrievePaymentIntent:resolver:rejecter:)
     func retrievePaymentIntent(secret: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let clientSecret = secret else {
-            resolve(Errors.createErrorFromRnCodeEnum(rnCode: Errors.RNErrorCode.INVALID_REQUIRED_PARAMETER, message: "You must provide cliectSecret."))
+            resolve(Errors.createErrorFromRnCodeEnum(rnCode: Errors.RNErrorCode.INVALID_REQUIRED_PARAMETER, message: "You must provide a clientSecret"))
             return
         }
 
@@ -1171,7 +1190,7 @@ class StripeTerminalReactNative: RCTEventEmitter, DiscoveryDelegate, MobileReade
     @objc(retrieveSetupIntent:resolver:rejecter:)
     func retrieveSetupIntent(secret: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let clientSecret = secret else {
-            resolve(Errors.createErrorFromRnCodeEnum(rnCode: Errors.RNErrorCode.INVALID_REQUIRED_PARAMETER, message: "You must provide cliectSecret."))
+            resolve(Errors.createErrorFromRnCodeEnum(rnCode: Errors.RNErrorCode.INVALID_REQUIRED_PARAMETER, message: "You must provide a clientSecret"))
             return
         }
         let uuid = UUID().uuidString

@@ -3,6 +3,7 @@ package com.stripeterminalreactnative
 import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableMap
+import com.facebook.react.bridge.UnexpectedNativeTypeException
 import com.stripe.stripeterminal.external.api.ApiError
 import com.stripe.stripeterminal.external.models.SetupError
 import com.stripe.stripeterminal.external.models.SetupErrorType
@@ -23,6 +24,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.ClassRule
 import org.junit.Test
@@ -387,16 +389,16 @@ class ErrorsTest {
     }
 
     @Test
-    fun `requireCancelable throws TerminalException when null`() {
+    fun `requireCancelable throws BridgeException when null`() {
         // GIVEN a null cancelable
 
         // WHEN invoking requireCancelable
-        val exception = assertFailsWith<TerminalException> {
+        val exception = assertFailsWith<BridgeException> {
             requireCancelable<Any>(null) { "missing cancelable" }
         }
 
         // THEN a CANCEL_FAILED error should be thrown
-        assertEquals(TerminalErrorCode.CANCEL_FAILED, exception.errorCode)
+        assertEquals(TerminalErrorCode.CANCEL_FAILED, exception.error.errorCode)
     }
 
     @Test
@@ -411,17 +413,17 @@ class ErrorsTest {
     }
 
     @Test
-    fun `throwIfBusy throws TerminalException when command in progress`() {
+    fun `throwIfBusy throws BridgeException when command in progress`() {
         // GIVEN a non-null command placeholder
         val command = Any()
 
         // WHEN invoking throwIfBusy with ongoing command
-        val exception = assertFailsWith<TerminalException> {
+        val exception = assertFailsWith<BridgeException> {
             throwIfBusy(command) { "busy" }
         }
 
         // THEN READER_BUSY error should be raised
-        assertEquals(TerminalErrorCode.READER_BUSY, exception.errorCode)
+        assertEquals(TerminalErrorCode.READER_BUSY, exception.error.errorCode)
     }
 
     @Test
@@ -437,21 +439,40 @@ class ErrorsTest {
     }
 
     @Test
-    fun `requireNonNullParameter throws TerminalException when null`() {
+    fun `requireNonNullParameter throws BridgeException when null`() {
         // GIVEN a null parameter
 
         // WHEN invoking requireNonNullParameter
-        val exception = assertFailsWith<TerminalException> {
+        val exception = assertFailsWith<BridgeException> {
             requireNonNullParameter<String>(null) { "missing" }
         }
 
         // THEN INVALID_REQUIRED_PARAMETER error should be raised
-        assertEquals(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, exception.errorCode)
+        assertEquals(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, exception.error.errorCode)
     }
 
     @Test
-    fun `withExceptionResolver resolves promise on TerminalException`() {
-        // GIVEN a promise and a failing block
+    fun `withExceptionResolver resolves BridgeException as rn`() {
+        // GIVEN a promise and a block failing with a bridge error
+        val promise = mockk<Promise>(relaxed = true)
+
+        // WHEN executing withExceptionResolver
+        withExceptionResolver(promise) {
+            throw bridgeError(TerminalErrorCode.READER_BUSY, "busy")
+        }
+
+        // THEN promise.resolve should receive the wrapped StripeError attributed to RN
+        val error = resolvedError(promise)
+        assertEquals("rn", error.getString("error_source"))
+        assertEquals(STRIPE_ERROR, error.getString("name"))
+        assertEquals(TerminalErrorCode.READER_BUSY.convertToReactNativeErrorCode(), error.getString("code"))
+        assertEquals("busy", error.getString("message"))
+        assertNull(error.getMap(UNDERLYING_ERROR_KEY))
+    }
+
+    @Test
+    fun `withExceptionResolver resolves TerminalException as native`() {
+        // GIVEN a promise and a block failing with an SDK error
         val promise = mockk<Promise>(relaxed = true)
         val exception = mockTerminalException(
             TerminalErrorCode.READER_BUSY,
@@ -463,13 +484,71 @@ class ErrorsTest {
             throw exception
         }
 
-        // THEN promise.resolve should receive a StripeError map
-        val captured = slot<ReadableMap>()
-        verify(exactly = 1) { promise.resolve(capture(captured)) }
-        val error = (captured.captured.getMap("error") as JavaOnlyMap)
-        assertEquals("rn", error.getString("error_source"))
+        // THEN promise.resolve should receive a StripeError map attributed to native
+        val error = resolvedError(promise)
+        assertEquals("native", error.getString("error_source"))
         assertEquals(STRIPE_ERROR, error.getString("name"))
         assertEquals(TerminalErrorCode.READER_BUSY.convertToReactNativeErrorCode(), error.getString("code"))
+    }
+
+    @Test
+    fun `withExceptionResolver resolves unexpected exceptions as rn UNEXPECTED_SDK_ERROR`() {
+        // GIVEN a promise and a block failing with a non-TerminalException
+        val promise = mockk<Promise>(relaxed = true)
+
+        // WHEN executing withExceptionResolver
+        withExceptionResolver(promise) {
+            throw IllegalStateException("bridge mapping failed")
+        }
+
+        // THEN the exception is resolved instead of escaping, keeping its type as the underlying error
+        val error = resolvedError(promise)
+        assertEquals("rn", error.getString("error_source"))
+        assertEquals(STRIPE_ERROR, error.getString("name"))
+        assertEquals(TerminalErrorCode.UNEXPECTED_SDK_ERROR.convertToReactNativeErrorCode(), error.getString("code"))
+        assertEquals("bridge mapping failed", error.getString("message"))
+        val underlying = error.requireMap(UNDERLYING_ERROR_KEY)
+        assertEquals("IllegalStateException", underlying.getString("code"))
+    }
+
+    @Test
+    fun `withExceptionResolver resolves an IllegalArgumentException as rn INVALID_REQUIRED_PARAMETER`() {
+        // GIVEN a promise and a block whose argument validation fails with require()
+        val promise = mockk<Promise>(relaxed = true)
+
+        // WHEN executing withExceptionResolver
+        withExceptionResolver(promise) {
+            require(false) { "id cannot be empty" }
+        }
+
+        // THEN the code says the input was rejected, the thrower stays unknown, and the type is kept
+        val error = resolvedError(promise)
+        assertEquals("rn", error.getString("error_source"))
+        assertEquals(STRIPE_ERROR, error.getString("name"))
+        assertEquals(
+            TerminalErrorCode.INVALID_REQUIRED_PARAMETER.convertToReactNativeErrorCode(),
+            error.getString("code")
+        )
+        assertEquals("id cannot be empty", error.getString("message"))
+        val underlying = error.requireMap(UNDERLYING_ERROR_KEY)
+        assertEquals("IllegalArgumentException", underlying.getString("code"))
+    }
+
+    @Test
+    fun `withExceptionResolver resolves ReadableMap argument errors as rn`() {
+        // GIVEN a promise and a block failing while reading bridge arguments
+        val promise = mockk<Promise>(relaxed = true)
+
+        // WHEN executing withExceptionResolver
+        withExceptionResolver(promise) {
+            throw UnexpectedNativeTypeException("Value for amount cannot be cast from String to Double")
+        }
+
+        // THEN the argument error is attributed to RN
+        val error = resolvedError(promise)
+        assertEquals("rn", error.getString("error_source"))
+        assertEquals(TerminalErrorCode.UNEXPECTED_SDK_ERROR.convertToReactNativeErrorCode(), error.getString("code"))
+        assertEquals("UnexpectedNativeTypeException", error.requireMap(UNDERLYING_ERROR_KEY).getString("code"))
     }
 
     @Test
@@ -485,7 +564,7 @@ class ErrorsTest {
     }
 
     @Test
-    fun `withSuspendExceptionResolver resolves promise on TerminalException`() {
+    fun `withSuspendExceptionResolver resolves TerminalException as native`() {
         // GIVEN a promise and a failing suspend block
         val promise = mockk<Promise>(relaxed = true)
         val exception = mockTerminalException(
@@ -500,13 +579,53 @@ class ErrorsTest {
             }
         }
 
-        // THEN promise.resolve should be called with a StripeError map
-        val captured = slot<ReadableMap>()
-        verify(exactly = 1) { promise.resolve(capture(captured)) }
-        val error = (captured.captured.getMap("error") as JavaOnlyMap)
-        assertEquals("rn", error.getString("error_source"))
+        // THEN promise.resolve should be called with a StripeError map attributed to native
+        val error = resolvedError(promise)
+        assertEquals("native", error.getString("error_source"))
         assertEquals(STRIPE_ERROR, error.getString("name"))
         assertEquals(TerminalErrorCode.STRIPE_API_ERROR.convertToReactNativeErrorCode(), error.getString("code"))
+    }
+
+    @Test
+    fun `withSuspendExceptionResolver resolves BridgeException as rn`() {
+        // GIVEN a promise and a suspend block failing with a bridge error
+        val promise = mockk<Promise>(relaxed = true)
+
+        runBlocking {
+            // WHEN executing withSuspendExceptionResolver
+            withSuspendExceptionResolver(promise) {
+                throw bridgeError(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "You must provide a reader")
+            }
+        }
+
+        // THEN the bridge error is attributed to RN
+        val error = resolvedError(promise)
+        assertEquals("rn", error.getString("error_source"))
+        assertEquals(TerminalErrorCode.INVALID_REQUIRED_PARAMETER.convertToReactNativeErrorCode(), error.getString("code"))
+    }
+
+    @Test
+    fun `withSuspendExceptionResolver rethrows coroutine cancellation`() {
+        // GIVEN a promise and a suspend block that is cancelled
+        val promise = mockk<Promise>(relaxed = true)
+
+        // WHEN executing withSuspendExceptionResolver
+        assertFailsWith<CancellationException> {
+            runBlocking {
+                withSuspendExceptionResolver(promise) {
+                    throw CancellationException("cancelled")
+                }
+            }
+        }
+
+        // THEN cancellation propagates and the promise is not resolved
+        verify(exactly = 0) { promise.resolve(any<ReadableMap>()) }
+    }
+
+    private fun resolvedError(promise: Promise): JavaOnlyMap {
+        val captured = slot<ReadableMap>()
+        verify(exactly = 1) { promise.resolve(capture(captured)) }
+        return captured.captured.getMap("error") as JavaOnlyMap
     }
 
     @Test

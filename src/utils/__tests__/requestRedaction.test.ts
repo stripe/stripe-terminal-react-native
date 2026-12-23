@@ -17,6 +17,16 @@ const expectAllRedacted = (values: Record<string, unknown>) =>
   );
 
 describe('stringifyRedactedRequest', () => {
+  it('redacts Tax hooks in creation requests', () => {
+    const [request] = redactedArgs('createPaymentIntent', [
+      {
+        amount: 1099,
+        currency: 'usd',
+        hooks: { inputs: { tax: { calculation: 'taxcalc_123' } } },
+      },
+    ]);
+    expect(request).toEqual({ amount: 1099, currency: 'usd', hooks: REDACTED });
+  });
   it('allows reviewed fields and omits unknown runtime fields', () => {
     const [request] = redactedArgs('createPaymentIntent', [
       {
@@ -660,6 +670,9 @@ describe('stringifyRedactedRequest', () => {
     expect(
       redactedArgs('setSimulatedCollectInputsResult', ['succeed'])
     ).toEqual([REDACTED]);
+    expect(
+      redactedArgs('setSimulatedSurchargeConsentResult', ['declined'])
+    ).toEqual([REDACTED]);
     expect(redactedArgs('print', ['base64-image-data'])).toEqual([REDACTED]);
     expect(redactedArgs('retrievePaymentIntent', [null])).toEqual([null]);
   });
@@ -684,6 +697,11 @@ describe('stringifyRedactedRequest', () => {
     expect(
       redactedArgs('setSimulatedCollectInputsResult', [
         { simulatedCollectInputsBehavior: 'must-not-log' },
+      ])
+    ).toEqual([REDACTED]);
+    expect(
+      redactedArgs('setSimulatedSurchargeConsentResult', [
+        { simulatedSurchargeConsentResult: 'must-not-log' },
       ])
     ).toEqual([REDACTED]);
     expect(redactedArgs('selectPaymentOption', ['card', 'extra'])).toEqual([

@@ -7,6 +7,10 @@ enum ErrorSource: String {
     case native
 }
 
+struct BridgeError: Error {
+    let nsError: NSError
+}
+
 class Errors {
     enum RNErrorCode: String {
         case CANCEL_FAILED = "CANCEL_FAILED"
@@ -60,6 +64,7 @@ class Errors {
 
         case DECLINED_BY_STRIPE_API = "DECLINED_BY_STRIPE_API"
         case DECLINED_BY_READER = "DECLINED_BY_READER"
+        case FLEET_PURCHASE_RESTRICTION_VIOLATED = "FLEET_PURCHASE_RESTRICTION_VIOLATED"
         case MOBILE_WALLET_NOT_SUPPORTED_ON_SETUP_INTENTS = "MOBILE_WALLET_NOT_SUPPORTED_ON_SETUP_INTENTS"
 
         case REQUEST_TIMED_OUT = "REQUEST_TIMED_OUT"
@@ -679,6 +684,7 @@ class Errors {
         case .encryptionKeyStillInitializing: return RNErrorCode.READER_MISSING_ENCRYPTION_KEYS.rawValue
         case .declinedByStripeAPI: return RNErrorCode.DECLINED_BY_STRIPE_API.rawValue
         case .declinedByReader: return RNErrorCode.DECLINED_BY_READER.rawValue
+        case .fleetPurchaseRestrictionViolated: return RNErrorCode.FLEET_PURCHASE_RESTRICTION_VIOLATED.rawValue
         case .refundFailed: return RNErrorCode.STRIPE_API_ERROR.rawValue
         case .cardInsertNotRead: return RNErrorCode.CARD_INSERT_NOT_READ.rawValue
         case .cardSwipeNotRead: return RNErrorCode.CARD_SWIPE_NOT_READ.rawValue
@@ -728,7 +734,7 @@ class Errors {
         case .forwardingTestModePaymentInLiveMode: return RNErrorCode.OFFLINE_TESTMODE_PAYMENT_IN_LIVEMODE.rawValue
         case .readerConnectionConfigurationInvalid: return RNErrorCode.MISSING_REQUIRED_PARAMETER.rawValue
         case .readerTippingParameterInvalid: return RNErrorCode.INVALID_TIP_PARAMETER.rawValue
-        case .surchargeNoticeRequiresUpdatePaymentIntent: return RNErrorCode.ALLOW_REDISPLAY_INVALID.rawValue
+        case .surchargeNoticeRequiresUpdatePaymentIntent: return RNErrorCode.UNSUPPORTED_OPERATION.rawValue
         case .surchargeUnavailableWithDynamicCurrencyConversion: return RNErrorCode.UNEXPECTED_OPERATION.rawValue
         case .invalidLocationIdParameter: return RNErrorCode.MISSING_REQUIRED_PARAMETER.rawValue
         case .bluetoothReconnectStarted: return RNErrorCode.BLUETOOTH_RECONNECT_STARTED.rawValue

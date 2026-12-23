@@ -54,8 +54,10 @@ final class QrCodeDisplayCallbackTests: XCTestCase {
 
         // A code Errors.swift can't resolve to an ErrorCode.Code degrades to
         // UNEXPECTED_SDK_ERROR, which is what the original `code: -1` did.
-        XCTAssertNotNil(ErrorCode.Code(rawValue: captured?.code ?? -1),
-                        "code must resolve to a real ErrorCode.Code")
+        // Asserts on a Bool because XCTAssertNotNil describes the ErrorCode.Code, which
+        // traps in iOS SDK 6.2.0 on the simulator (RUN_TERMINAL_SDK-3669).
+        XCTAssertTrue(ErrorCode.Code(rawValue: captured?.code ?? -1) != nil,
+                      "code must resolve to a real ErrorCode.Code")
     }
 
     func testFailQrCodeDisplay_usesDefaultMessageWhenNil() {

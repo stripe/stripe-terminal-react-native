@@ -166,6 +166,9 @@ describe('functions.test.ts', () => {
         cancelProcessRefund: jest.fn().mockImplementation(() => ({})),
         cancelCollectSetupIntent: jest.fn().mockImplementation(() => ({})),
         setSimulatedCard: jest.fn().mockImplementation(() => ({})),
+        setSimulatedSurchargeConsentResult: jest
+          .fn()
+          .mockImplementation(() => ({})),
         print: jest.fn().mockImplementation(() => ({})),
       }));
     });
@@ -314,6 +317,85 @@ describe('functions.test.ts', () => {
         error: undefined,
         reader: mockReader,
       });
+    });
+
+    it('createPaymentIntent returns persisted Tax hooks', async () => {
+      const functions = require('../functions');
+      const nativeSdk = require('../StripeTerminalSdk');
+      const paymentIntent = {
+        ...mockPaymentIntent,
+        hooks: { inputs: { tax: { calculation: 'taxcalc_123' } } },
+      };
+      nativeSdk.createPaymentIntent.mockResolvedValueOnce({ paymentIntent });
+      await expect(
+        functions.createPaymentIntent({ amount: 1099, currency: 'usd' })
+      ).resolves.toEqual({
+        paymentIntent,
+        error: undefined,
+      });
+    });
+
+    it('createPaymentIntent preserves native verification errors and known intents', async () => {
+      const functions = require('../functions');
+      const nativeSdk = require('../StripeTerminalSdk');
+      const errorIntent = {
+        ...mockPaymentIntent,
+        id: 'pi_123',
+        clientSecret: 'pi_123_secret',
+        hooks: { inputs: { tax: { calculation: 'taxcalc_123' } } },
+      };
+      nativeSdk.createPaymentIntent.mockResolvedValueOnce({
+        error: {
+          code: 'STRIPE_API_RESPONSE_DECODING_ERROR',
+          message:
+            'Tax linkage verification failed; do not collect or recreate it.',
+          paymentIntent: errorIntent,
+          error_source: 'native',
+        },
+      });
+      const result = await functions.createPaymentIntent({
+        amount: 1099,
+        currency: 'usd',
+      });
+      expect(result.paymentIntent).toBeUndefined();
+      expect(result.error.code).toBe('STRIPE_API_RESPONSE_DECODING_ERROR');
+      expect(result.error.paymentIntent).toEqual(errorIntent);
+      expectPublicStripeError(result.error);
+    });
+
+    it('createPaymentIntent surfaces native offline rejection for Tax hooks', async () => {
+      const functions = require('../functions');
+      const nativeSdk = require('../StripeTerminalSdk');
+      const params = {
+        amount: 1099,
+        currency: 'usd',
+        offlineBehavior: 'force_offline',
+        hooks: { inputs: { tax: { calculation: 'taxcalc_123' } } },
+      };
+      const error = {
+        code: 'INVALID_REQUIRED_PARAMETER',
+        message: 'Tax PaymentIntent creation cannot use FORCE_OFFLINE.',
+        error_source: 'native',
+      };
+      nativeSdk.createPaymentIntent.mockResolvedValueOnce({ error });
+      const result = await functions.createPaymentIntent(params);
+      expect(nativeSdk.createPaymentIntent).toHaveBeenCalledWith(params);
+      expect(result.paymentIntent).toBeUndefined();
+      expect(result.error.code).toBe(error.code);
+      expect(result.error.message).toBe(error.message);
+      expectPublicStripeError(result.error);
+    });
+
+    it('createPaymentIntent forwards Tax hooks unchanged', async () => {
+      const functions = require('../functions');
+      const nativeSdk = require('../StripeTerminalSdk');
+      const params = {
+        amount: 1099,
+        currency: 'usd',
+        hooks: { inputs: { tax: { calculation: 'taxcalc_123' } } },
+      };
+      await functions.createPaymentIntent(params);
+      expect(nativeSdk.createPaymentIntent).toHaveBeenCalledWith(params);
     });
 
     it('createPaymentIntent returns a proper value', async () => {
@@ -472,6 +554,13 @@ describe('functions.test.ts', () => {
     it('setSimulatedCard returns a proper value', async () => {
       const functions = require('../functions');
       await expect(functions.setSimulatedCard('_number')).resolves.toEqual({});
+    });
+
+    it('setSimulatedSurchargeConsentResult returns a proper value', async () => {
+      const functions = require('../functions');
+      await expect(
+        functions.setSimulatedSurchargeConsentResult('declined')
+      ).resolves.toEqual({});
     });
 
     it('print returns a proper value', async () => {
@@ -651,6 +740,7 @@ describe('functions.test.ts', () => {
         cancelProcessRefund: jest.fn().mockRejectedValue(reject),
         cancelCollectPaymentMethod: jest.fn().mockRejectedValue(reject),
         setSimulatedCard: jest.fn().mockRejectedValue(reject),
+        setSimulatedSurchargeConsentResult: jest.fn().mockRejectedValue(reject),
         cancelInstallingUpdate: jest.fn().mockRejectedValue(reject),
         installAvailableUpdate: jest.fn().mockRejectedValue(reject),
         initialize: jest.fn().mockImplementation(resolve),
@@ -829,6 +919,14 @@ describe('functions.test.ts', () => {
     it('setSimulatedCard returns a proper value', async () => {
       const functions = require('../functions');
       const result = await functions.setSimulatedCard('_number');
+      expectStripeError(result.error);
+    });
+
+    it('setSimulatedSurchargeConsentResult returns a proper value', async () => {
+      const functions = require('../functions');
+      const result = await functions.setSimulatedSurchargeConsentResult(
+        'declined'
+      );
       expectStripeError(result.error);
     });
 

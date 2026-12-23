@@ -6,9 +6,9 @@ import {
 } from '@react-navigation/core';
 import React, { useState, useContext, useRef } from 'react';
 import { Picker } from '@react-native-picker/picker';
+import DropdownPicker from '../components/DropdownPicker';
 import {
   Platform,
-  SafeAreaView,
   StyleSheet,
   Switch,
   Text,
@@ -16,6 +16,7 @@ import {
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import {
   useStripeTerminal,
   PaymentMethodType,
@@ -25,6 +26,7 @@ import {
   type AllowRedisplay,
   type CustomerCancellation,
   type MotoConfiguration,
+  type SimulatedSurchargeConsentResult,
 } from '@stripe/stripe-terminal-react-native';
 import { colors } from '../colors';
 import List from '../components/List';
@@ -98,6 +100,15 @@ const CARD_PRESENT_CAPTURE_METHODS = [
   { value: 'manual', label: 'manual' },
   { value: 'manual_preferred', label: 'manual_preferred' },
   { value: 'automatic_delayed', label: 'automatic_delayed' },
+];
+
+const SIMULATED_SURCHARGE_CONSENT_RESULTS: {
+  value: SimulatedSurchargeConsentResult;
+  label: string;
+}[] = [
+  { value: 'accepted', label: 'accepted' },
+  { value: 'declined', label: 'declined' },
+  { value: 'timeout', label: 'timeout' },
 ];
 
 const ROUTING_PRIORITY = [
@@ -196,6 +207,8 @@ export default function CollectCardPaymentScreen() {
     amount: '',
     consent: null,
   });
+  const [simulatedConsentResult, setSimulatedConsentResult] =
+    useState<SimulatedSurchargeConsentResult>('accepted');
   const [returnUrl, setReturnUrl] = useState('https://stripe.com');
   const paymentMethodTypes = PAYMENT_METHOD_TYPES;
   const [enabledPaymentMethodTypes, setEnabledPaymentMethodTypes] = useState(
@@ -221,6 +234,7 @@ export default function CollectCardPaymentScreen() {
     cancelConfirmPaymentIntent,
     cancelProcessPaymentIntent,
     setSimulatedCard,
+    setSimulatedSurchargeConsentResult,
     getOfflineStatus,
   } = useStripeTerminal({
     onDidRequestReaderInput: (input) => {
@@ -253,6 +267,7 @@ export default function CollectCardPaymentScreen() {
   const _createPaymentIntent = async () => {
     if (simulated) {
       await setSimulatedCard(testCardNumber);
+      await setSimulatedSurchargeConsentResult(simulatedConsentResult);
     }
 
     clearLogs();
@@ -404,6 +419,7 @@ export default function CollectCardPaymentScreen() {
   const _createAndProcessPaymentIntent = async () => {
     if (simulated) {
       await setSimulatedCard(testCardNumber);
+      await setSimulatedSurchargeConsentResult(simulatedConsentResult);
     }
 
     clearLogs();
@@ -932,7 +948,7 @@ export default function CollectCardPaymentScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView edges={['bottom']} style={styles.container}>
       <KeyboardAwareScrollView
         testID="collect-scroll-view"
         contentContainerStyle={styles.scrollContainer}
@@ -964,7 +980,7 @@ export default function CollectCardPaymentScreen() {
           />
         </List>
         <List bolded={false} topSpacing={false} title="CURRENCY">
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.currency}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -974,17 +990,17 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {CURRENCIES.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
         <List bolded={false} topSpacing={false} title="CAPTURE METHOD">
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.captureMethod}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -994,14 +1010,14 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {CAPTURE_METHODS.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.testID}
                 label={a.label}
                 testID={a.testID}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
 
         <List
@@ -1009,7 +1025,7 @@ export default function CollectCardPaymentScreen() {
           topSpacing={false}
           title="CARD PRESENT CAPTURE METHOD"
         >
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.cardPresentCaptureMethod}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -1022,14 +1038,14 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {CARD_PRESENT_CAPTURE_METHODS.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.label}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
 
         <List bolded={false} topSpacing={false} title="CAPTURE DELAY DAYS">
@@ -1108,7 +1124,7 @@ export default function CollectCardPaymentScreen() {
           />
         </List>
         <List bolded={false} topSpacing={false} title="Set Allow Redisplay">
-          <Picker
+          <DropdownPicker
             selectedValue={allowRedisplay}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -1118,14 +1134,14 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {ALLOW_REDISPLAY.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
         <List bolded={false} topSpacing={false} title="Moto">
           <ListItem
@@ -1161,7 +1177,7 @@ export default function CollectCardPaymentScreen() {
           />
         </List>
         <List bolded={false} topSpacing={false} title="ROUTING PRIORITY">
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.requestedPriority}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -1174,14 +1190,14 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {ROUTING_PRIORITY.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
 
         <List bolded={false} topSpacing={false} title="CONNECT">
@@ -1312,7 +1328,7 @@ export default function CollectCardPaymentScreen() {
         </List>
 
         <List bolded={false} topSpacing={false} title="REQUEST PARTIAL AUTH">
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.requestPartialAuthorization}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -1325,18 +1341,18 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {PARTIAL_AUTH.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
 
         <List bolded={false} topSpacing={false} title="REQUEST MULTICAPTURE">
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.requestMulticapture}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -1349,17 +1365,17 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {REQUEST_MULTICAPTURE.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.label}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
                 />
               ))}
-            </Picker>
+            </DropdownPicker>
           </List>
         <List bolded={false} topSpacing={false} title="REQUEST REAUTHORIZATION">
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.requestReauthorization}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -1372,14 +1388,14 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {REQUEST_REAUTHORIZATION.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
 
         <List bolded={false} topSpacing={false} title="SURCHARGE NOTICE">
@@ -1456,6 +1472,25 @@ export default function CollectCardPaymentScreen() {
                 }
                 placeholder="Surcharge Consent Notice"
               />
+
+              {simulated && surcharge.consent.collection === 'enabled' && (
+                <DropdownPicker
+                  selectedValue={simulatedConsentResult}
+                  style={styles.picker}
+                  itemStyle={styles.pickerItem}
+                  testID="select-simulated-surcharge-consent-result-picker"
+                  onValueChange={(value) => setSimulatedConsentResult(value)}
+                >
+                  {SIMULATED_SURCHARGE_CONSENT_RESULTS.map((a) => (
+                    <DropdownPicker.Item
+                      key={a.value}
+                      label={`Simulated consent: ${a.label}`}
+                      testID={`simulated-surcharge-consent-${a.value}`}
+                      value={a.value}
+                    />
+                  ))}
+                </DropdownPicker>
+              )}
             </View>
           ) : (
             <View />
@@ -1525,7 +1560,7 @@ export default function CollectCardPaymentScreen() {
               topSpacing={false}
               title="Customer Cancellation"
             >
-              <Picker
+              <DropdownPicker
                 selectedValue={customerCancellation}
                 style={styles.picker}
                 itemStyle={styles.pickerItem}
@@ -1535,14 +1570,14 @@ export default function CollectCardPaymentScreen() {
                 }
               >
                 {CUSTOMER_CANCELLATION.map((a) => (
-                  <Picker.Item
+                  <DropdownPicker.Item
                     key={a.value}
                     label={a.label}
                     testID={a.value}
                     value={a.value}
                   />
                 ))}
-              </Picker>
+              </DropdownPicker>
             </List>
             <ListItem
               title="Request DCC (requires Update PaymentIntent)"
@@ -1599,7 +1634,7 @@ export default function CollectCardPaymentScreen() {
         </List>
 
         <List bolded={false} topSpacing={false} title="OFFLINE BEHAVIOR">
-          <Picker
+          <DropdownPicker
             selectedValue={inputValues?.offlineBehavior}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -1609,14 +1644,14 @@ export default function CollectCardPaymentScreen() {
             }
           >
             {OFFLINE_BEHAVIOR.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
         <Modal visible={showPicker} transparent>
           <TouchableWithoutFeedback

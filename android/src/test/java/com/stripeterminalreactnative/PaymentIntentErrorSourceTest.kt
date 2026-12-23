@@ -64,6 +64,30 @@ class PaymentIntentErrorSourceTest {
         assertPaymentIntentValidationFailure(module::processPaymentIntent)
     }
 
+    @Test
+    fun `cancelPaymentIntent resolves unexpected SDK exception instead of escaping the bridge`() {
+        val paymentIntent = mockPaymentIntent()
+        module.paymentIntents["pi_uuid"] = paymentIntent
+        every { terminal.cancelPaymentIntent(any(), any()) } throws
+            IllegalStateException("collectPaymentMethod must complete successfully before confirm can proceed")
+        val promise = mockk<Promise>(relaxed = true)
+
+        module.cancelPaymentIntent(
+            JavaOnlyMap().apply {
+                putMap("paymentIntent", JavaOnlyMap().apply { putString("sdkUuid", "pi_uuid") })
+            },
+            promise
+        )
+
+        val resolved = slot<ReadableMap>()
+        verify(exactly = 1) { promise.resolve(capture(resolved)) }
+        val error = requireNotNull(resolved.captured.getMap("error"))
+        assertEquals("rn", error.getString("error_source"))
+        assertEquals("UNEXPECTED_SDK_ERROR", error.getString("code"))
+        assertEquals("IllegalStateException", error.getMap("underlyingError")?.getString("code"))
+        assertSame(paymentIntent, module.paymentIntents["pi_uuid"])
+    }
+
     private fun assertSurchargeBuilderFailure(operation: (ReadableMap, Promise) -> Unit) {
         val paymentIntent = mockPaymentIntent()
         module.paymentIntents["pi_uuid"] = paymentIntent

@@ -21,6 +21,15 @@ interface PaymentIntentCreateParamsEx {
   payment_method_options: PaymentMethodOptionsEx;
 }
 
+export type ReaderCollectedData = {
+  id: string;
+  object: 'terminal.reader_collected_data';
+  created: number;
+  livemode: boolean;
+  type: string;
+  magstripe?: { data?: string | null } | null;
+};
+
 type NewPaymentIntentCreateParams = Stripe.PaymentIntentCreateParams &
   PaymentIntentCreateParamsEx;
 
@@ -302,6 +311,20 @@ export class Api {
 
         return resp;
       });
+  }
+
+  // The SDK's CollectedData only carries the id; the swiped magstripe data is
+  // only available from the API.
+  async retrieveReaderCollectedData(
+    id: string
+  ): Promise<ReaderCollectedData | { error: Stripe.StripeRawError }> {
+    return fetch(
+      `https://api.stripe.com/v1/terminal/reader_collected_data/${id}`,
+      {
+        headers: this.headers,
+        method: 'GET',
+      }
+    ).then((resp) => resp.json());
   }
 
   async lookupOrCreateExampleCustomer(): Promise<

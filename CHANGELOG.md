@@ -2,6 +2,41 @@
 
 This document details changes made to the SDK by version.
 
+## 6.2.0
+
+Includes iOS native SDK [6.2.0](https://github.com/stripe/stripe-terminal-ios/releases/tag/6.2.0) and Android native SDK [6.2.0](https://github.com/stripe/stripe-terminal-android/blob/master/CHANGELOG.md#620---2026-12-11).
+
+### New
+
+- **Preview:** Alipay+ - Added `PaymentMethodType.AlipayPlus` and `AlipayPlusDetails`, and exposed optional `alipayPlusDetails` on `PaymentMethod.Type` and `PaymentMethodDetails`.
+  - To request access to this feature, please contact [Stripe Support](https://support.stripe.com/).
+- Added `ErrorCode.FLEET_PURCHASE_RESTRICTION_VIOLATED`, returned when the presented fleet card prohibits one or more line items in the PaymentIntent.
+- Added `createPaymentIntent` Tax hooks (`hooks.inputs.tax.calculation`) on Android and iOS, and exposed persisted `PaymentIntent.hooks`. Supply a backend-created persisted calculation and the final amount including tax. Tax-linked creation requires an online connection, rejects `force_offline`, and requires reader software 2.48.0 or newer on smart readers.
+- Added `setSimulatedSurchargeConsentResult` to simulate the cardholder accepting, declining, or timing out surcharge consent on simulated Stripe Reader S700, WisePOS E, and WisePad 3 readers, and on simulated Stripe Reader S710 readers on iOS. Simulated Tap to Pay on Android ignores it and shows the surcharge consent screen. See [simulated readers](https://docs.stripe.com/terminal/references/testing#simulated-reader).
+
+### Updates
+
+- Preview: Surcharging - iOS now validates surcharge parameters before collecting or confirming a payment, matching Android.
+  - **Breaking:** iOS: `confirmPaymentIntent` and `processPaymentIntent` now return `INVALID_REQUIRED_PARAMETER` when `surcharge.amount` is `0`.
+  - **Breaking:** iOS: `collectPaymentMethod` and `processPaymentIntent` now return `INVALID_REQUIRED_PARAMETER` when `surchargeNotice` is longer than 94 characters.
+  - **Breaking:** iOS: On readers that support surcharge notices, `collectPaymentMethod` and `processPaymentIntent` now return `UNSUPPORTED_OPERATION` when `surchargeNotice` is supplied and `updatePaymentIntent` is false or omitted, instead of silently dropping the notice.
+  - **Breaking:** iOS: `confirmPaymentIntent` and `processPaymentIntent` now return `INVALID_REQUIRED_PARAMETER` when `surcharge.consent.notice` is longer than 220 characters.
+  - To request access to this feature, please contact [Stripe Support](https://support.stripe.com/).
+
+### Fixes
+
+- `clearCachedCredentials` now checks SDK initialization in the React Native hook, matching other methods, and rejects with the standard initialization error before calling native code.
+- `cancelProcessSetupIntent` now checks SDK initialization in the React Native hook, matching other methods, and rejects with the standard initialization error before calling native code.
+- iOS: Missing `locationId` for Bluetooth, Tap to Pay, and USB connections now returns `INVALID_REQUIRED_PARAMETER` instead of `UNEXPECTED_SDK_ERROR`, preserving React Native error attribution.
+- iOS: `setSimulatedCollectInputsResult` now returns `INVALID_REQUIRED_PARAMETER` for an invalid behavior instead of an error with the non-SDK code `Failed`.
+- Android: `retrievePaymentIntent` and `retrieveSetupIntent` now return `INVALID_REQUIRED_PARAMETER` when `clientSecret` is missing, matching iOS, instead of an `UNEXPECTED_SDK_ERROR` from a bridge `NullPointerException`.
+- Android: `supportsReadersOfType` now returns `INVALID_REQUIRED_PARAMETER` when `deviceType` or `discoveryMethod` is missing, or `discoveryMethod` is unknown, instead of throwing an uncaught exception from the native module.
+- Android: `easyConnect` with `bluetoothScan` or `usb` now returns `INVALID_REQUIRED_PARAMETER` instead of throwing an uncaught exception from the native module.
+- Android: `setSimulatedCollectInputsResult` now returns `INVALID_REQUIRED_PARAMETER` for an invalid behavior and leaves the simulator configuration unchanged, instead of rejecting with a non-SDK error code while still updating the configuration.
+- Android: `setSimulatedCollectInputsResult` no longer resets the simulated card and simulated offline mode set by `setSimulatedCard` and `setSimulatedOfflineMode`.
+- Android: Unexpected exceptions thrown by the native SDK, such as when calling `cancelPaymentIntent` while `processPaymentIntent` is still collecting a payment method, now return `UNEXPECTED_SDK_ERROR` with the original exception in `underlyingError` instead of an error message prefixed with `Exception in HostFunction`.
+- Android: Arguments rejected with an `IllegalArgumentException`, such as an empty or malformed `discoveryFilter` (`readerId`, `serialNumber`) in `discoverReaders` and `easyConnect`, now return `INVALID_REQUIRED_PARAMETER` instead of `UNEXPECTED_SDK_ERROR`, with the original exception in `underlyingError`.
+
 ## 6.0.0
 
 Includes iOS native SDK [6.0.0](https://github.com/stripe/stripe-terminal-ios/releases/tag/6.0.0) and Android native SDK [6.0.0](https://github.com/stripe/stripe-terminal-android/blob/master/CHANGELOG.md#600---2026-10-07).

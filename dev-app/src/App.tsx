@@ -59,6 +59,7 @@ import { AppContext } from './AppContext';
 import TapToPayUXScreen from './screens/TapToPayUXScreen';
 import AppsOnDevicesTestScreen from './screens/AppsOnDevicesTestScreen';
 import { QrModalProvider } from './components/QrModalContext';
+import { PaymentMethodSelectionProvider } from './components/PaymentMethodSelectionContext';
 import { getErrorMessage } from './util/errorHandling';
 
 export type RouteParamList = {
@@ -281,170 +282,174 @@ export default function App() {
   return (
     <LogContext.Provider value={value}>
       <QrModalProvider>
-        <StatusBar barStyle="light-content" />
+        <PaymentMethodSelectionProvider>
+          <StatusBar barStyle="light-content" />
 
-        <NavigationContainer>
-          <Stack.Navigator
-            screenOptions={screenOptions}
-            initialRouteName={isServerlessAoDTest ? 'AppsOnDevicesTestScreen' : 'HomeScreen'}
-          >
-            <Stack.Screen name="HomeScreen" component={HomeScreen} />
-            <Stack.Screen
-              name="AppsOnDevicesTestScreen"
-              options={{
-                headerTitle: 'Serverless AoD Test',
-                gestureEnabled: false,
-              }}
-              component={AppsOnDevicesTestScreen}
-            />
-            <Stack.Screen
-              name="MerchantSelectScreen"
-              options={{ headerTitle: 'Merchant Select' }}
-              component={MerchantSelectScreen}
-            />
-            <Stack.Screen
-              name="DatabaseScreen"
-              options={{ headerTitle: 'DatabaseScreen' }}
-              component={DatabaseScreen}
-            />
-            <Stack.Screen
-              name="DiscoverReadersScreen"
-              options={{ headerTitle: 'Discovery' }}
-              component={DiscoverReadersScreen}
-            />
-            <Stack.Screen
-              name="EasyConnectScreen"
-              options={{ headerTitle: 'Easy Connect' }}
-              component={EasyConnectScreen}
-            />
-            <Stack.Screen
-              name="RegisterInternetReaderScreen"
-              options={{
-                headerTitle: 'Register Reader',
-              }}
-              component={RegisterInternetReaderScreen}
-            />
-            <Stack.Screen
-              name="ReaderDisplayScreen"
-              component={ReaderDisplayScreen}
-            />
-            <Stack.Screen
-              name="ReaderSettingsScreen"
-              options={{ headerTitle: 'Reader Settings' }}
-              component={ReaderSettingsScreen}
-            />
-            <Stack.Screen
-              name="LocationListScreen"
-              options={{ headerTitle: 'Locations' }}
-              component={LocationListScreen}
-            />
-            <Stack.Screen
-              name="UpdateReaderScreen"
-              options={{ headerTitle: 'Update Reader' }}
-              component={UpdateReaderScreen}
-            />
-            <Stack.Screen
-              name="RefundPaymentScreen"
-              options={{
-                headerTitle: 'Collect refund',
-                headerBackAccessibilityLabel: 'payment-back',
-              }}
-              component={RefundPaymentScreen}
-            />
-            <Stack.Screen
-              name="DiscoveryMethodScreen"
-              component={DiscoveryMethodScreen}
-            />
-            <Stack.Screen
-              name="CollectCardPaymentScreen"
-              options={{
-                headerTitle: 'Collect card payment',
-                headerBackAccessibilityLabel: 'payment-back',
-              }}
-              component={CollectCardPaymentScreen}
-            />
-            <Stack.Screen
-              name="PaymentMethodSelectScreen"
-              options={{
-                headerTitle: 'Select Payment Methods',
-                headerBackAccessibilityLabel: 'payment-back',
-              }}
-              component={PaymentMethodSelectScreen}
-            />
-            <Stack.Screen
-              name="SetupIntentScreen"
-              options={{
-                headerTitle: 'Collect SetupIntent',
-                headerBackAccessibilityLabel: 'payment-back',
-              }}
-              component={SetupIntentScreen}
-            />
-            <Stack.Screen
-              name="CollectInputsScreen"
-              options={{
-                headerTitle: 'Collect Inputs',
-              }}
-              component={CollectInputsScreen}
-            />
-            <Stack.Screen
-              name="CollectDataScreen"
-              options={{
-                headerTitle: 'Collect Data',
-              }}
-              component={CollectDataScreen}
-            />
-            <Stack.Screen
-              name="TapToPayUXScreen"
-              options={{
-                headerTitle: 'TapToPayUXScreen',
-              }}
-              component={TapToPayUXScreen}
-            />
-            <Stack.Screen
-              name="PrintContentScreen"
-              options={{
-                headerTitle: 'Print Content',
-              }}
-              component={PrintContentScreen}
-            />
-            <Stack.Screen
-              name="TestReaderUpdateScreen"
-              options={({ navigation }: { navigation: any }) => ({
-                headerTitle: 'Test Reader Update',
-                headerLeft: (props: any) => (
-                  <HeaderBackButton
-                    {...props}
-                    testID="test-reader-update-back"
-                    accessibilityLabel="test-reader-update-back"
-                    onPress={() => navigation.goBack()}
-                  />
-                ),
-              })}
-              component={TestReaderUpdateScreen}
-            />
-            <Stack.Screen
-              name="LogListScreen"
-              options={({ navigation }: { navigation: any }) => ({
-                headerTitle: 'Logs',
-                headerBackAccessibilityLabel: 'logs-back',
-                headerLeft: () => (
-                  <HeaderBackButton
-                    onPress={() => navigation.navigate('HomeScreen')}
-                  />
-                ),
-              })}
-              component={LogListScreen}
-            />
-            <Stack.Screen
-              name="LogScreen"
-              options={{
-                headerTitle: 'Event',
-                headerBackAccessibilityLabel: 'log-back',
-              }}
-              component={LogScreen}
-            />
-          </Stack.Navigator>
-        </NavigationContainer>
+          <NavigationContainer>
+            <Stack.Navigator
+              screenOptions={screenOptions}
+              initialRouteName={
+                isServerlessAoDTest ? 'AppsOnDevicesTestScreen' : 'HomeScreen'
+              }
+            >
+              <Stack.Screen name="HomeScreen" component={HomeScreen} />
+              <Stack.Screen
+                name="AppsOnDevicesTestScreen"
+                options={{
+                  headerTitle: 'Serverless AoD Test',
+                  gestureEnabled: false,
+                }}
+                component={AppsOnDevicesTestScreen}
+              />
+              <Stack.Screen
+                name="MerchantSelectScreen"
+                options={{ headerTitle: 'Merchant Select' }}
+                component={MerchantSelectScreen}
+              />
+              <Stack.Screen
+                name="DatabaseScreen"
+                options={{ headerTitle: 'DatabaseScreen' }}
+                component={DatabaseScreen}
+              />
+              <Stack.Screen
+                name="DiscoverReadersScreen"
+                options={{ headerTitle: 'Discovery' }}
+                component={DiscoverReadersScreen}
+              />
+              <Stack.Screen
+                name="EasyConnectScreen"
+                options={{ headerTitle: 'Easy Connect' }}
+                component={EasyConnectScreen}
+              />
+              <Stack.Screen
+                name="RegisterInternetReaderScreen"
+                options={{
+                  headerTitle: 'Register Reader',
+                }}
+                component={RegisterInternetReaderScreen}
+              />
+              <Stack.Screen
+                name="ReaderDisplayScreen"
+                component={ReaderDisplayScreen}
+              />
+              <Stack.Screen
+                name="ReaderSettingsScreen"
+                options={{ headerTitle: 'Reader Settings' }}
+                component={ReaderSettingsScreen}
+              />
+              <Stack.Screen
+                name="LocationListScreen"
+                options={{ headerTitle: 'Locations' }}
+                component={LocationListScreen}
+              />
+              <Stack.Screen
+                name="UpdateReaderScreen"
+                options={{ headerTitle: 'Update Reader' }}
+                component={UpdateReaderScreen}
+              />
+              <Stack.Screen
+                name="RefundPaymentScreen"
+                options={{
+                  headerTitle: 'Collect refund',
+                  headerBackAccessibilityLabel: 'payment-back',
+                }}
+                component={RefundPaymentScreen}
+              />
+              <Stack.Screen
+                name="DiscoveryMethodScreen"
+                component={DiscoveryMethodScreen}
+              />
+              <Stack.Screen
+                name="CollectCardPaymentScreen"
+                options={{
+                  headerTitle: 'Collect card payment',
+                  headerBackAccessibilityLabel: 'payment-back',
+                }}
+                component={CollectCardPaymentScreen}
+              />
+              <Stack.Screen
+                name="PaymentMethodSelectScreen"
+                options={{
+                  headerTitle: 'Select Payment Methods',
+                  headerBackAccessibilityLabel: 'payment-back',
+                }}
+                component={PaymentMethodSelectScreen}
+              />
+              <Stack.Screen
+                name="SetupIntentScreen"
+                options={{
+                  headerTitle: 'Collect SetupIntent',
+                  headerBackAccessibilityLabel: 'payment-back',
+                }}
+                component={SetupIntentScreen}
+              />
+              <Stack.Screen
+                name="CollectInputsScreen"
+                options={{
+                  headerTitle: 'Collect Inputs',
+                }}
+                component={CollectInputsScreen}
+              />
+              <Stack.Screen
+                name="CollectDataScreen"
+                options={{
+                  headerTitle: 'Collect Data',
+                }}
+                component={CollectDataScreen}
+              />
+              <Stack.Screen
+                name="TapToPayUXScreen"
+                options={{
+                  headerTitle: 'TapToPayUXScreen',
+                }}
+                component={TapToPayUXScreen}
+              />
+              <Stack.Screen
+                name="PrintContentScreen"
+                options={{
+                  headerTitle: 'Print Content',
+                }}
+                component={PrintContentScreen}
+              />
+              <Stack.Screen
+                name="TestReaderUpdateScreen"
+                options={({ navigation }: { navigation: any }) => ({
+                  headerTitle: 'Test Reader Update',
+                  headerLeft: (props: any) => (
+                    <HeaderBackButton
+                      {...props}
+                      testID="test-reader-update-back"
+                      accessibilityLabel="test-reader-update-back"
+                      onPress={() => navigation.goBack()}
+                    />
+                  ),
+                })}
+                component={TestReaderUpdateScreen}
+              />
+              <Stack.Screen
+                name="LogListScreen"
+                options={({ navigation }: { navigation: any }) => ({
+                  headerTitle: 'Logs',
+                  headerBackAccessibilityLabel: 'logs-back',
+                  headerLeft: () => (
+                    <HeaderBackButton
+                      onPress={() => navigation.navigate('HomeScreen')}
+                    />
+                  ),
+                })}
+                component={LogListScreen}
+              />
+              <Stack.Screen
+                name="LogScreen"
+                options={{
+                  headerTitle: 'Event',
+                  headerBackAccessibilityLabel: 'log-back',
+                }}
+                component={LogScreen}
+              />
+            </Stack.Navigator>
+          </NavigationContainer>
+        </PaymentMethodSelectionProvider>
       </QrModalProvider>
     </LogContext.Provider>
   );

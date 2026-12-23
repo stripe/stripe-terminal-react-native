@@ -71,8 +71,9 @@ describe.each(['ios', 'android'] as const)('Logger (%s)', (deviceType) => {
       'includes the React Native version in %s traces without replacing the SDK version',
       async (outcome) => {
         jest.replaceProperty(Platform, 'constants', {
-          reactNativeVersion: { major: 0, minor: 85, patch: 2, prerelease: null },
-        } as typeof Platform.constants);
+          ...Platform.constants,
+          reactNativeVersion: { major: 0, minor: 85, patch: 2, prerelease: undefined },
+        });
         const error = StripeErrorHelpers.rehydrateBridgeError({
           code: ErrorCode.READER_BUSY,
           message: 'Reader busy',

@@ -116,17 +116,18 @@ const initializeWithTokenProvider = async (
  */
 export interface Props {
   children: React.ReactElement | React.ReactElement[];
-  /*
-   You must set a token provider before calling any Stripe terminal method.
-   This should fetch a connection token from your server and return it as a string.
-    * @example
-    * ```ts
-    * const fetchTokenProvider = async () => {
-    *   const response = await fetch('http://api_url/connection_token');
-    *   const { secret } = await response.json();
-    *   return secret;
-    * };
-    * ```
+  /**
+   * You must set a token provider before calling any Stripe terminal method.
+   * This should fetch a connection token from your server and return it as a string.
+   *
+   * @example
+   * ```ts
+   * const fetchTokenProvider = async () => {
+   *   const response = await fetch('http://api_url/connection_token');
+   *   const { secret } = await response.json();
+   *   return secret;
+   * };
+   * ```
    */
   tokenProvider: () => Promise<string>;
   logLevel?: LogLevel;

@@ -199,6 +199,11 @@ const SwishDetailsPolicy = policy<types.SwishDetails>({
   reader: Rule.allow,
 });
 
+const AlipayPlusDetailsPolicy = policy<types.AlipayPlusDetails>({
+  location: Rule.allow,
+  reader: Rule.allow,
+});
+
 const LocalizationResultPolicy = policy<types.LocalizationResult>({
   requestedLocale: Rule.allow,
   resolvedLocale: Rule.allow,
@@ -375,6 +380,7 @@ const PaymentMethodPolicy = policy<types.PaymentMethod.Type>({
   paypayDetails: nested(PaypayDetailsPolicy),
   klarnaDetails: nested(KlarnaDetailsPolicy),
   swishDetails: nested(SwishDetailsPolicy),
+  alipayPlusDetails: nested(AlipayPlusDetailsPolicy),
   cardDetails: nested(CardDetailsPolicy),
   livemode: Rule.allow,
   metadata: Rule.redact,
@@ -390,6 +396,7 @@ const PaymentMethodDetailsPolicy = policy<types.PaymentMethodDetails>({
   paypayDetails: nested(PaypayDetailsPolicy),
   klarnaDetails: nested(KlarnaDetailsPolicy),
   swishDetails: nested(SwishDetailsPolicy),
+  alipayPlusDetails: nested(AlipayPlusDetailsPolicy),
   cardDetails: nested(CardDetailsPolicy),
 });
 
@@ -513,6 +520,7 @@ const SetupIntentPolicy = policy<types.SetupIntent.Type>({
 });
 
 const PaymentIntentPolicy = policy<types.PaymentIntent.Type>({
+  hooks: Rule.redact,
   id: Rule.allow,
   amount: Rule.allow,
   amountCapturable: Rule.allow,
@@ -623,6 +631,7 @@ const ConnectReaderPolicy = policy<types.ConnectReaderParams>({
 });
 
 const CreatePaymentIntentPolicy = policy<types.CreatePaymentIntentParams>({
+  hooks: Rule.redact,
   amount: Rule.allow,
   currency: Rule.allow,
   setupFutureUsage: Rule.allow,
@@ -834,6 +843,7 @@ export const SCALAR_ARG_METHODS = Object.freeze([
   'setSimulatedCard',
   'setSimulatedOfflineMode',
   'setSimulatedCollectInputsResult',
+  'setSimulatedSurchargeConsentResult',
   'print',
 ] as const satisfies readonly ScalarArgMethod[]);
 
@@ -1213,6 +1223,7 @@ export const RESPONSE_POLICIES = Object.freeze({
   setSimulatedCard: EmptyResponsePolicy,
   setSimulatedOfflineMode: EmptyResponsePolicy,
   setSimulatedCollectInputsResult: EmptyResponsePolicy,
+  setSimulatedSurchargeConsentResult: EmptyResponsePolicy,
   processRefund: RefundResponsePolicy,
   clearCachedCredentials: EmptyResponsePolicy,
   cancelCollectPaymentMethod: EmptyResponsePolicy,

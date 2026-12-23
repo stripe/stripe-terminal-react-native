@@ -1,20 +1,15 @@
 # Release & Support Lifecycle
 
-## Current Public Preview Status
+## Current Status
 
-The Stripe Terminal React Native SDK is actively maintained and supports
-production integrations today. We aim to release updates regularly to keep pace
-with the Terminal iOS and Android SDKs and deliver the latest features,
-reliability improvements, and fixes.
+The Stripe Terminal React Native SDK is generally available and actively
+maintained. We aim to release updates regularly to keep pace with the Terminal
+iOS and Android SDKs and deliver the latest features, reliability improvements,
+and fixes.
 
-The SDK is currently in [public preview](https://docs.stripe.com/release-phases)
-and released as beta versions, such as `0.0.1-beta.x`. During public preview,
-Stripe supports the SDK, but users should expect to update regularly because
-some breaking changes can occur as we keep pace with the underlying native SDKs.
-
-We expect users to actively update to the latest beta version. Staying current
-ensures your integration receives the latest fixes, improvements, and
-compatibility updates from the Terminal iOS and Android SDKs.
+We recommend regularly updating to the latest version. Staying current ensures
+your integration receives the latest fixes, improvements, and compatibility
+updates from the Terminal iOS and Android SDKs.
 
 ## React Native Compatibility
 
@@ -44,10 +39,10 @@ React Native SDK versions wrap specific versions of the Terminal iOS and Android
 SDKs. The React Native SDK changelog identifies the native SDK versions included
 in each release.
 
-While the React Native SDK is in public preview, support and enforcement are
-based on the underlying native SDK major versions included in each release. For
-example, a React Native beta that includes Terminal iOS 5.x and Android 5.x
-follows the [Terminal mobile SDK V5 lifecycle](https://docs.stripe.com/terminal/references/sdk-versioning).
+Support and enforcement are based on the underlying native SDK major versions
+included in each release. For example, a React Native release that includes
+Terminal iOS 6.x and Android 6.x follows the
+[Terminal mobile SDK V6 lifecycle](https://docs.stripe.com/terminal/references/sdk-versioning).
 
 ## End-of-Life Enforcement
 

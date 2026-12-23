@@ -15,6 +15,15 @@ const parsedResponse = (method: string, response: unknown) =>
   JSON.parse(stringifyRedactedResponse(method, response));
 
 describe('stringifyRedactedResponse', () => {
+  it('redacts persisted Tax hooks in PaymentIntent responses', () => {
+    const response = parsedResponse('createPaymentIntent', {
+      paymentIntent: {
+        id: 'pi_123',
+        hooks: { inputs: { tax: { calculation: 'taxcalc_123' } } },
+      },
+    });
+    expect(response.paymentIntent).toEqual({ id: 'pi_123', hooks: REDACTED });
+  });
   it('serializes a value with an explicit typed policy', () => {
     const logged = JSON.parse(
       stringifyWithTypedPolicySafely(

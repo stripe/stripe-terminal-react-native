@@ -8,6 +8,7 @@ import com.facebook.react.bridge.JavaOnlyMap
 import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.stripe.stripeterminal.external.DonationApi
+import com.stripe.stripeterminal.external.Surcharging
 import com.stripe.stripeterminal.external.models.AllowRedisplay
 import com.stripe.stripeterminal.external.models.AmountDetails
 import com.stripe.stripeterminal.external.models.BatteryStatus
@@ -30,6 +31,7 @@ import com.stripe.stripeterminal.external.models.DiscoveryFilter
 import com.stripe.stripeterminal.external.models.EasyConnectConfiguration
 import com.stripe.stripeterminal.external.models.LocaleConfig
 import com.stripe.stripeterminal.external.models.PaymentIntent
+import com.stripe.stripeterminal.external.models.PaymentIntentHooks
 import com.stripe.stripeterminal.external.models.PaymentMethodType
 import com.stripe.stripeterminal.external.models.InstallmentDetails
 import com.stripe.stripeterminal.external.models.InstallmentPlanDetails
@@ -47,9 +49,11 @@ import com.stripe.stripeterminal.external.models.TerminalErrorCode
 import com.stripe.stripeterminal.external.models.ReauthorizationStatus
 import com.stripe.stripeterminal.external.models.SurchargeDetails
 import com.stripe.stripeterminal.external.models.SurchargeStatus
+import com.stripe.stripeterminal.external.models.SurchargeConsentCollection as NativeSurchargeConsentCollection
 import com.stripe.stripeterminal.external.models.SimulatedCollectInputsResult
 import com.stripe.stripeterminal.external.models.TestReaderUpdate
 import com.stripe.stripeterminal.external.models.SimulatedCollectInputsSkipBehavior
+import com.stripe.stripeterminal.external.models.SimulatedSurchargeConsentResult
 import com.stripe.stripeterminal.external.models.TapToPayUxConfiguration
 import com.stripe.stripeterminal.external.models.TapToPayUpdateRequirement
 import io.mockk.every
@@ -71,6 +75,21 @@ import org.junit.runners.JUnit4
 
 @RunWith(JUnit4::class)
 class MapperTest {
+    @Test
+    fun `payment intent maps persisted tax hooks and omits absent hooks`() {
+        val intent = mockPaymentIntent()
+        assertFalse(mapFromPaymentIntent(intent, "uuid").hasKey("hooks"))
+        val hooks = PaymentIntentHooks(
+            PaymentIntentHooks.Inputs(
+                PaymentIntentHooks.Inputs.Tax("taxcalc_123")
+            )
+        )
+        every { intent.hooks } returns hooks
+        assertEquals("taxcalc_123", mapFromPaymentIntent(intent, "uuid").getMap("hooks")
+            ?.getMap("inputs")?.getMap("tax")?.getString("calculation"))
+        assertFalse(mapFromPaymentIntentHooks(PaymentIntentHooks()).hasKey("inputs"))
+    }
+
     companion object {
 
         @ClassRule
@@ -144,9 +163,9 @@ class MapperTest {
     }
 
     @Test
-    fun `test mapToPaymentMethodDetailsType maps affirm paynow paypay klarna swish`() {
+    fun `test mapToPaymentMethodDetailsType maps affirm paynow paypay klarna swish Alipay+`() {
         val paymentMethodTypes = mockk<ReadableArray>()
-        every { paymentMethodTypes.toArrayList() } returns arrayListOf("affirm", "paynow", "paypay", "klarna", "swish")
+        every { paymentMethodTypes.toArrayList() } returns arrayListOf("affirm", "paynow", "paypay", "klarna", "swish", "alipay_plus")
 
         val result = mapToPaymentMethodDetailsType(paymentMethodTypes)
 
@@ -157,7 +176,8 @@ class MapperTest {
                     PaymentMethodType.PAYNOW,
                     PaymentMethodType.PAYPAY,
                     PaymentMethodType.KLARNA,
-                    PaymentMethodType.SWISH
+                    PaymentMethodType.SWISH,
+                    PaymentMethodType.ALIPAY_PLUS
                 )
             )
         )
@@ -615,9 +635,9 @@ class MapperTest {
         every { Color.parseColor("not-a-color") } throws IllegalArgumentException()
 
         listOf("", "not-a-color").forEach { color ->
-            val exception = assertFailsWith<TerminalException> { hexToArgb(color) }
+            val exception = assertFailsWith<BridgeException> { hexToArgb(color) }
 
-            assertEquals(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, exception.errorCode)
+            assertEquals(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, exception.error.errorCode)
             assertEquals("Invalid ARGB hex format", exception.message)
         }
     }
@@ -626,11 +646,11 @@ class MapperTest {
     fun `mapToTapToPayColor maps invalid types to an invalid parameter error`() {
         val colorScheme = JavaOnlyMap().apply { putInt("primary", 123) }
 
-        val exception = assertFailsWith<TerminalException> {
+        val exception = assertFailsWith<BridgeException> {
             mapToTapToPayColor(colorScheme, "primary")
         }
 
-        assertEquals(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, exception.errorCode)
+        assertEquals(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, exception.error.errorCode)
         assertEquals("Invalid ARGB hex format", exception.message)
     }
 
@@ -834,6 +854,20 @@ class MapperTest {
         assertTrue {
             unexpectedBehavior is SimulatedCollectInputsResult.SimulatedCollectInputsResultSucceeded &&
                     unexpectedBehavior.simulatedCollectInputsSkipBehavior == SimulatedCollectInputsSkipBehavior.NONE
+        }
+    }
+
+    @Test
+    fun `mapToSimulatedSurchargeConsentResult maps supported values`() {
+        assertEquals(SimulatedSurchargeConsentResult.ACCEPTED, mapToSimulatedSurchargeConsentResult("accepted"))
+        assertEquals(SimulatedSurchargeConsentResult.DECLINED, mapToSimulatedSurchargeConsentResult("declined"))
+        assertEquals(SimulatedSurchargeConsentResult.TIMEOUT, mapToSimulatedSurchargeConsentResult("timeout"))
+    }
+
+    @Test
+    fun `mapToSimulatedSurchargeConsentResult returns null for unsupported values`() {
+        listOf("Declined", "", "unknown").forEach {
+            assertNull(mapToSimulatedSurchargeConsentResult(it), "Expected null for '$it'")
         }
     }
 
@@ -1577,6 +1611,53 @@ class MapperTest {
     }
 
     @Test
+    fun `test mapFromPaymentIntent surcharge with unavailable status`() {
+        val surchargeResult = mapSurchargeDetails(
+            SurchargeDetails(amount = 5L, maximumAmount = 500L, status = SurchargeStatus.UNAVAILABLE)
+        )
+
+        assertEquals("unavailable", surchargeResult.getString("status"))
+    }
+
+    @Test
+    fun `test mapFromPaymentIntent surcharge with null status omits status`() {
+        val surchargeResult = mapSurchargeDetails(
+            SurchargeDetails(amount = 5L, maximumAmount = 500L, status = null)
+        )
+
+        assertFalse(surchargeResult.hasKey("status"))
+        assertEquals(5, surchargeResult.getInt("amount"))
+    }
+
+    @OptIn(Surcharging::class)
+    @Test
+    fun `test mapToSurchargeConfiguration with consent without notice`() {
+        val surchargeMap = JavaOnlyMap().apply {
+            putInt("amount", 100)
+            putMap("consent", JavaOnlyMap().apply {
+                putString("collection", "enabled")
+            })
+        }
+
+        val config = assertNotNull(mapToSurchargeConfiguration(surchargeMap))
+
+        assertEquals(NativeSurchargeConsentCollection.ENABLED, config.consent.collection)
+        assertNull(config.consent.notice)
+    }
+
+    private fun mapSurchargeDetails(surchargeDetails: SurchargeDetails): ReadableMap {
+        val mockAmountDetails = mockk<AmountDetails>(relaxed = true) {
+            every { tip } returns mockTip()
+            every { donation } returns mockDonation()
+            every { surcharge } returns surchargeDetails
+        }
+        val mockPI = mockPaymentIntent()
+        every { mockPI.amountDetails } returns mockAmountDetails
+
+        return assertNotNull(mapFromPaymentIntent(mockPI, "aa").getMap("amountDetails")?.getMap("surcharge"))
+    }
+
+    @Test
     fun `mapToAppTransitionAnimation returns SystemDefault for null params`() {
         val result = mapToAppTransitionAnimation(null)
         assertEquals(AppTransitionAnimation.SystemDefault, result)
@@ -1623,18 +1704,18 @@ class MapperTest {
         )
     }
 
-    @Test(expected = TerminalException::class)
+    @Test(expected = BridgeException::class)
     fun `mapToAppTransitionAnimation throws for unknown type`() {
         val params = JavaOnlyMap().apply { putString("type", "dissolve") }
         mapToAppTransitionAnimation(params)
     }
 
-    @Test(expected = TerminalException::class)
+    @Test(expected = BridgeException::class)
     fun `mapToAppTransitionAnimation throws for missing type`() {
         mapToAppTransitionAnimation(JavaOnlyMap())
     }
 
-    @Test(expected = TerminalException::class)
+    @Test(expected = BridgeException::class)
     fun `mapToAppTransitionAnimation throws for unknown preset`() {
         val params = JavaOnlyMap().apply {
             putString("type", "preset")
@@ -1643,7 +1724,7 @@ class MapperTest {
         mapToAppTransitionAnimation(params)
     }
 
-    @Test(expected = TerminalException::class)
+    @Test(expected = BridgeException::class)
     fun `mapToAppTransitionAnimation throws for preset with null preset value`() {
         val params = JavaOnlyMap().apply { putString("type", "preset") }
         mapToAppTransitionAnimation(params)
@@ -1769,37 +1850,37 @@ class MapperTest {
 
         assertEquals(
             "You must provide exactly one of textToSpeechViaSpeakers or buzzerVolume.",
-            assertFailsWith<TerminalException> {
+            assertFailsWith<BridgeException> {
                 mapToReaderSettingsParameters(mixed)
             }.message
         )
         assertEquals(
             "textToSpeechViaSpeakers must be a boolean.",
-            assertFailsWith<TerminalException> {
+            assertFailsWith<BridgeException> {
                 mapToReaderSettingsParameters(malformed)
             }.message
         )
         assertEquals(
             "You must provide volume when buzzerVolume.level is custom.",
-            assertFailsWith<TerminalException> {
+            assertFailsWith<BridgeException> {
                 mapToReaderSettingsParameters(missingCustomVolume)
             }.message
         )
         assertEquals(
             "buzzerVolume.volume must be an integer.",
-            assertFailsWith<TerminalException> {
+            assertFailsWith<BridgeException> {
                 mapToReaderSettingsParameters(fractionalCustomVolume)
             }.message
         )
         assertEquals(
             "buzzerVolume.volume must be an integer.",
-            assertFailsWith<TerminalException> {
+            assertFailsWith<BridgeException> {
                 mapToReaderSettingsParameters(booleanCustomVolume)
             }.message
         )
         assertEquals(
             "Unsupported buzzerVolume.level: medium.",
-            assertFailsWith<TerminalException> {
+            assertFailsWith<BridgeException> {
                 mapToReaderSettingsParameters(unsupportedLevel)
             }.message
         )

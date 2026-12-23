@@ -29,6 +29,7 @@ import type {
   TapToPayUxConfiguration,
   ConnectReaderParams,
   PrintContent,
+  SimulatedSurchargeConsentResult,
 } from '../types';
 import type { StripeError } from '../types/StripeError';
 import {
@@ -68,6 +69,7 @@ import {
   setSimulatedCard,
   setSimulatedOfflineMode,
   setSimulatedCollectInputsResult,
+  setSimulatedSurchargeConsentResult,
   getOfflineStatus,
   getReaderSettings,
   setReaderSettings,
@@ -171,15 +173,15 @@ const NOT_INITIALIZED_ERROR_MESSAGE =
 export type Props = UserCallbacks;
 /**
  * useStripeTerminal hook.
- * This hook gives you an acesss to all available SDK methods
+ * This hook gives you access to all available SDK methods
  * as well as the state of the current connection
  *
  * @example
  * ```ts
  * const { discoverReaders } = useStripeTerminal({
  *   onUpdateDiscoveredReaders: (readers) => {
- *     setDisoveredReaders(readers)
- *   }
+ *     setDiscoveredReaders(readers)
+ *   },
  *   onDidReportReaderSoftwareUpdateProgress: (progress) => {
  *     setCurrentProgress(progress)
  *   }
@@ -875,6 +877,24 @@ export function useStripeTerminal(props?: Props) {
     [_isInitialized, setLoading]
   );
 
+  const _setSimulatedSurchargeConsentResult = useCallback(
+    async (simulatedSurchargeConsentResult: SimulatedSurchargeConsentResult) => {
+      if (!_isInitialized()) {
+        console.error(NOT_INITIALIZED_ERROR_MESSAGE);
+        throw Error(NOT_INITIALIZED_ERROR_MESSAGE);
+      }
+      setLoading(true);
+
+      const response = await setSimulatedSurchargeConsentResult(
+        simulatedSurchargeConsentResult
+      );
+      setLoading(false);
+
+      return response;
+    },
+    [_isInitialized, setLoading]
+  );
+
   const _processRefund = useCallback(
     async (params: RefundParams) => {
       if (!_isInitialized()) {
@@ -893,6 +913,10 @@ export function useStripeTerminal(props?: Props) {
   );
 
   const _clearCachedCredentials = useCallback(async () => {
+    if (!_isInitialized()) {
+      console.error(NOT_INITIALIZED_ERROR_MESSAGE);
+      throw Error(NOT_INITIALIZED_ERROR_MESSAGE);
+    }
     setLoading(true);
 
     const response = await clearCachedCredentials();
@@ -900,7 +924,7 @@ export function useStripeTerminal(props?: Props) {
     setLoading(false);
 
     return response;
-  }, [setLoading]);
+  }, [setLoading, _isInitialized]);
 
   const _cancelCollectPaymentMethod = useCallback(async () => {
     if (!_isInitialized()) {
@@ -980,6 +1004,20 @@ export function useStripeTerminal(props?: Props) {
     setLoading(true);
 
     const response = await cancelConfirmSetupIntent();
+
+    setLoading(false);
+
+    return response;
+  }, [_isInitialized, setLoading]);
+
+  const _cancelProcessSetupIntent = useCallback(async () => {
+    if (!_isInitialized()) {
+      console.error(NOT_INITIALIZED_ERROR_MESSAGE);
+      throw Error(NOT_INITIALIZED_ERROR_MESSAGE);
+    }
+    setLoading(true);
+
+    const response = await cancelProcessSetupIntent();
 
     setLoading(false);
 
@@ -1279,7 +1317,7 @@ export function useStripeTerminal(props?: Props) {
     /** Cancels an in-progress {@link WithStripeTerminalProps.confirmSetupIntent | confirmSetupIntent} call. */
     cancelConfirmSetupIntent: _cancelConfirmSetupIntent,
     /** Cancels an in-progress {@link WithStripeTerminalProps.processSetupIntent | processSetupIntent} call. */
-    cancelProcessSetupIntent: cancelProcessSetupIntent,
+    cancelProcessSetupIntent: _cancelProcessSetupIntent,
     /** Cancels an in-progress {@link WithStripeTerminalProps.processRefund | processRefund} call. */
     cancelProcessRefund: _cancelProcessRefund,
     /** Sets the test card number a simulated reader presents. */
@@ -1288,6 +1326,14 @@ export function useStripeTerminal(props?: Props) {
     setSimulatedOfflineMode: _setSimulatedOfflineMode,
     /** Sets the result a simulated reader returns from {@link WithStripeTerminalProps.collectInputs | collectInputs}. */
     setSimulatedCollectInputsResult: _setSimulatedCollectInputsResult,
+    /**
+     * Sets how a simulated reader responds to surcharge consent. The value is read when
+     * {@link WithStripeTerminalProps.confirmPaymentIntent | confirmPaymentIntent} or
+     * {@link WithStripeTerminalProps.processPaymentIntent | processPaymentIntent} collects
+     * consent on a simulated reader without a consent screen, and defaults to `'accepted'`.
+     * Simulated Tap to Pay ignores it and shows the consent screen.
+     */
+    setSimulatedSurchargeConsentResult: _setSimulatedSurchargeConsentResult,
     /** Returns the offline status of the SDK and the connected reader. */
     getOfflineStatus: _getOfflineStatus,
     /** Returns the current payment status. */

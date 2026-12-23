@@ -19,7 +19,7 @@ import {
   type RouteProp,
 } from '@react-navigation/native';
 import type { RouteParamList } from '../App';
-import { Picker } from '@react-native-picker/picker';
+import DropdownPicker from '../components/DropdownPicker';
 
 const COLLECT_PAYMENT_INPUT_BEHAVIOR = [
   { value: 'all', label: 'Success with skipping' },
@@ -235,7 +235,7 @@ export default function CollectInputsScreen() {
           topSpacing={false}
           title="SIMULATED COLLECT INPUTS BEHAVIOR"
         >
-          <Picker
+          <DropdownPicker
             selectedValue={simulatedCollectInputsBehavior}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -243,14 +243,14 @@ export default function CollectInputsScreen() {
             onValueChange={(value) => setSimulatedCollectInputsBehavior(value)}
           >
             {COLLECT_PAYMENT_INPUT_BEHAVIOR.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
       ) : (
         <></>
