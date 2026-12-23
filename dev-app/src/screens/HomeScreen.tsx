@@ -19,6 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors } from '../colors';
 import { AppContext } from '../AppContext';
 import { getErrorMessage, showErrorToast } from '../util/errorHandling';
+import { isRunningEmbeddedDebugBundle } from '../util/bundleSource';
 import icon from '../assets/icon.png';
 import ListItem from '../components/ListItem';
 import List from '../components/List';
@@ -482,6 +483,16 @@ export default function HomeScreen() {
         style={styles.container}
         contentInsetAdjustmentBehavior="automatic"
       >
+        {isRunningEmbeddedDebugBundle() && (
+          <Text
+            style={styles.embeddedBundleNotice}
+            testID="embedded-bundle-notice"
+          >
+            Not connected to Metro. This build is running the JavaScript bundle
+            embedded when the app was built, so JavaScript changes won't show up
+            until you rebuild.
+          </Text>
+        )}
         <View style={styles.accountContainer}>
           <Text style={styles.readerName}>
             {account?.settings?.dashboard?.display_name} ({account?.id})
@@ -700,7 +711,7 @@ export default function HomeScreen() {
               <List
                 topSpacing={false}
                 title=""
-                visible={discoveryFilterType != 'none'}
+                visible={discoveryFilterType !== 'none'}
               >
                 <TextInput
                   style={styles.input}
@@ -969,6 +980,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     color: colors.dark_gray,
     marginVertical: 16,
+  },
+  embeddedBundleNotice: {
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    color: colors.white,
+    backgroundColor: colors.red,
   },
   connectedReaderContainer: {
     alignItems: 'center',

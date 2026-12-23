@@ -18,13 +18,17 @@ export * from './Refund';
  * @see onPaymentMethodSelectionRequired
  */
 export type PaymentOption = {
-  /** Index of the payment option, used when calling selectPaymentOption() */
+  /**
+   * Position of this option in the availablePaymentOptions list. Informational only and
+   * not used by the native SDKs; selectPaymentOption() takes the option's
+   * `paymentMethodType` ('card' for card options), not this index.
+   */
   index: number;
-  /** Type of payment: 'card' for card-present, 'nonCard' for QR-based payments */
+  /** Type of payment: 'card' for any card payment method, 'nonCard' for non-card methods (e.g. QR-based) */
   type: 'card' | 'nonCard' | 'unknown';
   /** Human-readable label for the payment option */
   label?: string;
-  /** The underlying payment method type */
+  /** The payment method type to pass to selectPaymentOption(); 'card' for card options */
   paymentMethodType?: string;
 };
 
@@ -48,6 +52,10 @@ export type QrCodeDisplayData = {
 /**
  * Handler for payment method selection events.
  * Called when a mobile Bluetooth reader supports multiple payment options.
+ *
+ * Registered when `connectReader` is called. A React Native reload requires
+ * calling `connectReader` again to re-register this handler with the new
+ * JavaScript runtime.
  */
 export type PaymentMethodSelectionHandler = (
   paymentIntent: PaymentIntent.Type,
@@ -61,6 +69,10 @@ export type PaymentMethodSelectionHandler = (
 /**
  * Handler for QR code display events.
  * Called when the SDK needs to display a QR code for payment.
+ *
+ * Registered when `connectReader` is called. A React Native reload requires
+ * calling `connectReader` again to re-register this handler with the new
+ * JavaScript runtime.
  */
 export type QrCodeDisplayHandler = (
   paymentIntent: PaymentIntent.Type,
@@ -395,6 +407,7 @@ export const PaymentMethodType = {
   PayPay: 'paypay',
   Klarna: 'klarna',
   Swish: 'swish',
+  AlipayPlus: 'alipay_plus',
 } as const;
 
 export type PaymentMethodType =
@@ -452,6 +465,24 @@ export type CreatePaymentIntentParams = CreatePaymentIntentIOSParams & {
   paymentMethodOptions?: PaymentMethodOptionsParams;
   captureMethod?: 'automatic' | 'automatic_async' | 'manual';
   offlineBehavior?: 'prefer_online' | 'require_online' | 'force_offline';
+  /**
+   * Link a persisted Stripe Tax calculation created on your backend.
+   * Supply the final amount including tax; this does not calculate tax or
+   * change the amount. Tax-linked creation requires an online connection.
+   * `force_offline` is rejected. Smart readers require reader software 2.48.0
+   * or newer. Preview calculation IDs are not supported.
+   */
+  hooks?: PaymentIntentHooksParameters;
+};
+
+/** Hook inputs supplied when creating a PaymentIntent. */
+export type PaymentIntentHooksParameters = {
+  inputs?: {
+    tax?: {
+      /** Persisted Stripe Tax calculation ID (taxcalc_...). */
+      calculation: string;
+    };
+  };
 };
 
 export type CreatePaymentIntentIOSParams = {
@@ -504,6 +535,10 @@ export type CollectPaymentMethodParams = {
   updatePaymentIntent?: boolean;
   customerCancellation?: CustomerCancellation;
   requestDynamicCurrencyConversion?: boolean;
+  /**
+   * Surcharge disclosure shown to the cardholder during collection. Limited to 94
+   * characters; a longer value returns `INVALID_REQUIRED_PARAMETER`.
+   */
   surchargeNotice?: string;
   allowRedisplay?: AllowRedisplay;
   motoConfiguration?: MotoConfiguration;
@@ -523,6 +558,10 @@ export type ProcessPaymentIntentParams = {
   updatePaymentIntent?: boolean;
   customerCancellation?: CustomerCancellation;
   requestDynamicCurrencyConversion?: boolean;
+  /**
+   * Surcharge disclosure shown to the cardholder during collection. Limited to 94
+   * characters; a longer value returns `INVALID_REQUIRED_PARAMETER`.
+   */
   surchargeNotice?: string;
   allowRedisplay?: AllowRedisplay;
   motoConfiguration?: MotoConfiguration;
@@ -531,16 +570,33 @@ export type ProcessPaymentIntentParams = {
 };
 
 export type Surcharge = {
+  /**
+   * The surcharge amount to apply, in the smallest currency unit. Must be greater
+   * than 0; otherwise confirmation returns `INVALID_REQUIRED_PARAMETER`.
+   */
   amount: number;
   consent?: SurchargeConsent | null;
 };
 
 export type SurchargeConsent = {
+  /**
+   * Additional message shown to the cardholder on the surcharge consent screen.
+   * Limited to 220 characters; a longer value returns `INVALID_REQUIRED_PARAMETER`.
+   */
   notice?: string;
   collection: SurchargeConsentCollection;
 };
 
 export type SurchargeConsentCollection = 'disabled' | 'enabled';
+
+/**
+ * How a simulated reader responds when surcharge consent is collected during confirm.
+ *
+ * Used only when consent collection is `'enabled'`, the surcharge amount is greater
+ * than 0, and the simulated reader supports surcharge consent without showing a
+ * consent screen. The default is `'accepted'`.
+ */
+export type SimulatedSurchargeConsentResult = 'accepted' | 'declined' | 'timeout';
 
 export type SurchargeStatus = 'available' | 'unavailable';
 
@@ -776,6 +832,11 @@ export type SwishDetails = {
   reader?: string;
 };
 
+export type AlipayPlusDetails = {
+  location?: string;
+  reader?: string;
+};
+
 export type ReceiptDetails = {
   accountType?: string;
   applicationCryptogram?: string;
@@ -802,6 +863,7 @@ export type PaymentMethodDetails = {
   paypayDetails?: PaypayDetails;
   klarnaDetails?: KlarnaDetails;
   swishDetails?: SwishDetails;
+  alipayPlusDetails?: AlipayPlusDetails;
   cardDetails?: CardDetails;
 };
 
@@ -928,6 +990,7 @@ export namespace PaymentMethod {
     paypayDetails?: PaypayDetails;
     klarnaDetails?: KlarnaDetails;
     swishDetails?: SwishDetails;
+    alipayPlusDetails?: AlipayPlusDetails;
     cardDetails?: CardDetails;
     livemode: boolean;
     metadata?: Record<string, string>;

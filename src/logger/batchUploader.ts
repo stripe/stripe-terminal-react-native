@@ -146,12 +146,10 @@ export class ConsoleWriter {
   }
   info(...args: unknown[]): void {
     if (!this._isVerbose()) return;
-    // eslint-disable-next-line no-console
     console.log(LOG_PREFIX, ...args);
   }
   warn(...args: unknown[]): void {
     if (!this._isVerbose()) return;
-    // eslint-disable-next-line no-console
     console.warn(LOG_PREFIX, ...args);
   }
 }

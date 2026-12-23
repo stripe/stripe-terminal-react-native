@@ -5,16 +5,16 @@
   "private": true,
   "scripts": {
     "preandroid": "cd .. && yarn lint:android:null-check",
-    "android": "react-native run-android",
-    "android:release": "react-native run-android --mode=release",
+    "android": "react-native run-android --no-packager",
+    "android:release": "react-native run-android --mode=release --no-packager",
     "android:all": "concurrently \"yarn start\" \"yarn android\"",
     "bootstrap": "cd .. && yarn bootstrap",
     "preios": "cd .. && yarn lint:swift",
-    "ios": "react-native run-ios",
-    "ios:release": "react-native run-ios --mode Release",
+    "ios": "react-native run-ios --no-packager",
+    "ios:release": "react-native run-ios --mode Release --no-packager",
     "ios:all": "concurrently \"yarn start\" \"yarn ios\"",
     "postinstall": "scripts/fixRN.sh",
-    "start": "react-native start"
+    "start": "react-native start --host 127.0.0.1"
   },
   "dependencies": {
     "@react-native-async-storage/async-storage": "^2.2.0",

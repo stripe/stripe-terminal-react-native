@@ -24,7 +24,7 @@ import {
   useRoute,
   type RouteProp,
 } from '@react-navigation/core';
-import { Picker } from '@react-native-picker/picker';
+import DropdownPicker from '../components/DropdownPicker';
 import ListItem from '../components/ListItem';
 import List from '../components/List';
 
@@ -390,7 +390,7 @@ export default function EasyConnectScreen() {
           title="DISCOVERY FILTER"
           visible={discoveryMethod === 'internet'}
         >
-          <Picker
+          <DropdownPicker
             selectedValue={filterType}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -404,14 +404,14 @@ export default function EasyConnectScreen() {
             enabled={!connecting}
           >
             {DISCOVERY_FILTER.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
           <List topSpacing={false} title="" visible={filterType !== 'none'}>
             <TextInput
               style={styles.input}

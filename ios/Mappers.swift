@@ -328,6 +328,7 @@ class Mappers {
         result["amountTip"] = paymentIntent.amountTip ?? 0
 
         // Optional fields (omitted when nil, RN receives undefined)
+        result["hooks"] = paymentIntent.hooks.map { mapFromPaymentIntentHooks($0) }
         result["id"] = paymentIntent.stripeId
         result["amountCapturable"] = paymentIntent.amountCapturable
         result["amountReceived"] = paymentIntent.amountReceived
@@ -356,6 +357,51 @@ class Mappers {
         result["statementDescriptorSuffix"] = paymentIntent.statementDescriptorSuffix
         result["transferGroup"] = paymentIntent.transferGroup
 
+        return NSDictionary(dictionary: result)
+    }
+
+    class func mapToPaymentIntentHooks(_ params: NSDictionary) throws -> PaymentIntentHooksParameters? {
+        func getOptionalDictionary(_ parent: NSDictionary, _ key: String, _ path: String) throws -> NSDictionary? {
+            guard let value = parent[key], !(value is NSNull) else { return nil }
+            guard let object = value as? NSDictionary else {
+                throw invalidParameter("\(path) must be an object")
+            }
+            return object
+        }
+        func invalidParameter(_ message: String) -> BridgeError {
+            BridgeError(nsError: NSError(
+                domain: ErrorConstants.stripeTerminalDomain,
+                code: ErrorCode.invalidRequiredParameter.rawValue,
+                userInfo: [NSLocalizedDescriptionKey: message]
+            ))
+        }
+
+        guard let hooks = try getOptionalDictionary(params, "hooks", "hooks") else { return nil }
+        let builder = PaymentIntentHooksParametersBuilder()
+        if let inputs = try getOptionalDictionary(hooks, "inputs", "hooks.inputs") {
+            let inputsBuilder = PaymentIntentHookInputsParametersBuilder()
+            if let tax = try getOptionalDictionary(inputs, "tax", "hooks.inputs.tax") {
+                guard let calculation = tax["calculation"] as? String else {
+                    throw invalidParameter("hooks.inputs.tax.calculation must be a String")
+                }
+                inputsBuilder.setTax(try PaymentIntentHookInputTaxParametersBuilder(calculation: calculation).build())
+            }
+            builder.setInputs(try inputsBuilder.build())
+        }
+        return try builder.build()
+    }
+
+    class func mapFromPaymentIntentHooks(_ hooks: PaymentIntentHooks) -> NSDictionary {
+        var result: [String: Any] = [:]
+        if let inputs = hooks.inputs {
+            var inputsMap: [String: Any] = [:]
+            if let tax = inputs.tax {
+                var taxMap: [String: Any] = [:]
+                taxMap["calculation"] = tax.calculation
+                inputsMap["tax"] = taxMap
+            }
+            result["inputs"] = inputsMap
+        }
         return NSDictionary(dictionary: result)
     }
 
@@ -514,6 +560,8 @@ class Mappers {
             return PaymentMethodType.klarna
         case "swish":
             return PaymentMethodType.swish
+        case "alipay_plus":
+            return PaymentMethodType.alipayPlus
         default:
             return PaymentMethodType.unknown
         }
@@ -854,6 +902,15 @@ class Mappers {
         }
     }
 
+    class func mapToSimulatedSurchargeConsentResult(_ result: String) -> SimulatedSurchargeConsentResult? {
+        switch result {
+        case "accepted": return .accepted
+        case "declined": return .declined
+        case "timeout": return .timeout
+        default: return nil
+        }
+    }
+
     class func mapFromCardPresent(_ cardPresent: CardPresentDetails) -> NSDictionary {
         var result: [String: Any] = [:]
 
@@ -972,6 +1029,13 @@ class Mappers {
         return NSDictionary(dictionary: result)
     }
 
+    class func mapFromAlipayPlus(_ alipayPlus: AlipayPlusDetails) -> NSDictionary {
+        var result: [String: String] = [:]
+        result["location"] = alipayPlus.location
+        result["reader"] = alipayPlus.reader
+        return NSDictionary(dictionary: result)
+    }
+
     class func mapFromOfflineDetails(_ offlineDetails: OfflineDetails) -> NSDictionary {
         var result: [String: Any] = [:]
 
@@ -994,15 +1058,22 @@ class Mappers {
 
         var surchargeMap: [String: Any] = [:]
         if let surcharge = amountDetails?.surcharge {
-            if let statusValue = surcharge.status {
-                surchargeMap["status"] = statusValue.uintValue == SurchargeStatus.available.rawValue ? "available" : "unavailable"
-            }
+            surchargeMap["status"] = mapFromSurchargeStatus(surcharge.status)
             surchargeMap["amount"] = surcharge.amount
             surchargeMap["maximumAmount"] = surcharge.maximumAmount
         }
         result["surcharge"] = NSDictionary(dictionary: surchargeMap)
 
         return NSDictionary(dictionary: result)
+    }
+
+    class func mapFromSurchargeStatus(_ status: NSNumber?) -> String? {
+        guard let status = status else { return nil }
+        switch status.uintValue {
+        case SurchargeStatus.available.rawValue: return "available"
+        case SurchargeStatus.unavailable.rawValue: return "unavailable"
+        default: return nil
+        }
     }
 
     class func mapFromOfflineCardPresentDetails(_ offlineCardPresentDetails: OfflineCardPresentDetails) -> NSDictionary {
@@ -1055,6 +1126,7 @@ class Mappers {
         case PaymentMethodType.paypay: return "paypay"
         case PaymentMethodType.klarna: return "klarna"
         case PaymentMethodType.swish: return "swish"
+        case PaymentMethodType.alipayPlus: return "alipay_plus"
         @unknown default: return "unknown"
         }
     }
@@ -1075,6 +1147,7 @@ class Mappers {
         result["paypayDetails"] = paymentMethodDetails.paypay.map { mapFromPaypay($0) }
         result["klarnaDetails"] = paymentMethodDetails.klarna.map { mapFromKlarna($0) }
         result["swishDetails"] = paymentMethodDetails.swish.map { mapFromSwish($0) }
+        result["alipayPlusDetails"] = paymentMethodDetails.alipayPlus.map { mapFromAlipayPlus($0) }
         result["cardDetails"] = paymentMethodDetails.card.map { mapFromCardDetails($0) }
 
         return NSDictionary(dictionary: result)
@@ -1219,6 +1292,7 @@ class Mappers {
         result["paypayDetails"] = paymentMethod.paypay.map { mapFromPaypay($0) }
         result["klarnaDetails"] = paymentMethod.klarna.map { mapFromKlarna($0) }
         result["swishDetails"] = paymentMethod.swish.map { mapFromSwish($0) }
+        result["alipayPlusDetails"] = paymentMethod.alipayPlus.map { mapFromAlipayPlus($0) }
         result["customer"] = paymentMethod.customer
 
         return NSDictionary(dictionary: result)
@@ -1568,8 +1642,7 @@ class Mappers {
                 consentBuilder.setNotice(notice)
             }
         }
-        // localSwiftPackage pins a StripeTerminal.xcframework from before the GA aliases.
-        surchargeConfigBuilder.setSurchargeConsent(try consentBuilder.build())
+        surchargeConfigBuilder.setConsent(try consentBuilder.build())
 
       return try surchargeConfigBuilder.build()
     }
@@ -1658,7 +1731,7 @@ class Mappers {
             collectConfigBuilder.setAllowRedisplay(mapToAllowRedisplay(allowToredisplay: allowRedisplay))
         }
 
-        if updatePaymentIntent, let surchargeNoticeValue = surchargeNotice {
+        if let surchargeNoticeValue = surchargeNotice {
             collectConfigBuilder.setSurchargeNotice(surchargeNoticeValue)
         }
 
@@ -1677,8 +1750,7 @@ class Mappers {
 
         if let surchargeDict = params["surcharge"] as? [String: Any],
            let surchargeConfiguration = try mapToSurchargeConfiguration(from: surchargeDict) {
-            // localSwiftPackage pins a StripeTerminal.xcframework from before the GA aliases.
-            confirmConfigBuilder.setSurchargeConfiguration(surchargeConfiguration)
+            confirmConfigBuilder.setSurcharge(surchargeConfiguration)
         }
 
         if let returnUrl = params["returnUrl"] as? String {

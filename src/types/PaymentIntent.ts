@@ -12,6 +12,7 @@ import type {
 export namespace PaymentIntent {
   export interface Type {
     id?: string;
+    hooks?: Hooks;
     amount: number;
     amountCapturable?: number;
     amountDetails?: AmountDetails;
@@ -50,6 +51,15 @@ export namespace PaymentIntent {
     status?: Status;
     transferGroup?: string;
   }
+
+  /** Hook configuration persisted on the PaymentIntent. */
+  export type Hooks = {
+    inputs?: {
+      tax?: {
+        calculation?: string;
+      };
+    };
+  };
 
   export type Status =
     | 'canceled'

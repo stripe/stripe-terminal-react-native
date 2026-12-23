@@ -109,7 +109,8 @@ To build the example app from source, you'll need to:
 2. Navigate to our [example backend](https://github.com/stripe/example-terminal-backend) and click the button to deploy it on Heroku.
 3. Navigate to the `example-app` folder and run `yarn install` to install all example app dependencies.
 4. Copy `.env.example` to `.env`, and set the URL of the Heroku app you just deployed.
-5. Run either `yarn ios` or `yarn android` depending on which platform you would like to build.
+5. Run `yarn start` to start the Metro server. It only listens on `localhost`, which works for simulators, emulators, and USB-connected Android devices. A physical iOS device loads the app's JavaScript from Metro over Wi-Fi, so use `yarn start:lan` instead. That makes Metro reachable from your network, so only use it on a network you trust.
+6. In another terminal, run either `yarn ios` or `yarn android` depending on which platform you would like to build.
 
 ## Installation
 

@@ -1,4 +1,5 @@
 import type {
+  AlipayPlusDetails,
   AppTransitionAnimation,
   CardDetails,
   CardPresentDetails,
@@ -15,6 +16,7 @@ import type {
   OvercaptureStatus,
   PaymentMethod,
   PaymentMethodCardPresentDetails,
+  PaymentMethodDetails,
   PaymentMethodOptionsParams,
   PaymentMethodOptions,
   PaymentIntent,
@@ -42,6 +44,27 @@ import {
   PaymentMethodType,
 } from '../types';
 
+describe('Tax hooks', () => {
+  it('accepts persisted calculations in create parameters and optional response fields', () => {
+    const params: CreatePaymentIntentParams = {
+      amount: 1099,
+      currency: 'usd',
+      hooks: { inputs: { tax: { calculation: 'taxcalc_123' } } },
+    };
+    const hooks: PaymentIntent.Hooks = params.hooks!;
+    const emptyHooks: PaymentIntent.Hooks = { inputs: { tax: {} } };
+    expect(hooks.inputs?.tax?.calculation).toBe('taxcalc_123');
+    expect(emptyHooks.inputs?.tax?.calculation).toBeUndefined();
+    const missingCalculation: CreatePaymentIntentParams['hooks'] = {
+      inputs: {
+        // @ts-expect-error A requested Tax input must supply a calculation.
+        tax: {},
+      },
+    };
+    expect(missingCalculation).toBeDefined();
+  });
+});
+
 describe('PaymentMethodType', () => {
   it('exposes all named enum values with correct string values', () => {
     expect(PaymentMethodType.Card).toBe('card');
@@ -53,6 +76,7 @@ describe('PaymentMethodType', () => {
     expect(PaymentMethodType.PayPay).toBe('paypay');
     expect(PaymentMethodType.Klarna).toBe('klarna');
     expect(PaymentMethodType.Swish).toBe('swish');
+    expect(PaymentMethodType.AlipayPlus).toBe('alipay_plus');
   });
 
   it('enum values are accepted by CreatePaymentIntentParams.paymentMethodTypes', () => {
@@ -750,6 +774,47 @@ describe('Reader.Accessibility', () => {
     expect(failure.textToSpeechStatus).toBeUndefined();
     expect(invalidStatus).toBe('unknown');
     expect(invalid.error).toBeDefined();
+  });
+});
+
+describe('Alipay+ payment contracts', () => {
+  it('accepts Alipay+ when creating a payment and receiving QR data', () => {
+    const params: CreatePaymentIntentParams = {
+      amount: 1000,
+      currency: 'sgd',
+      paymentMethodTypes: [PaymentMethodType.AlipayPlus],
+    };
+    const qrCode: QrCodeDisplayData = {
+      imageUrlPng: 'https://example.com/alipay-plus.png',
+      expiresAtMs: 123,
+      paymentMethodType: PaymentMethodType.AlipayPlus,
+    };
+
+    expect(params.paymentMethodTypes).toEqual(['alipay_plus']);
+    expect(qrCode.paymentMethodType).toBe('alipay_plus');
+  });
+
+  it('exposes Alipay+ details on payment methods and charge details', () => {
+    const details: AlipayPlusDetails = {
+      location: 'tml_test',
+      reader: 'tmr_test',
+    };
+    const paymentMethod: PaymentMethod.Type = {
+      id: 'pm_test',
+      type: PaymentMethodType.AlipayPlus,
+      livemode: false,
+      alipayPlusDetails: details,
+    };
+    const chargeDetails: PaymentMethodDetails = {
+      type: PaymentMethodType.AlipayPlus,
+      alipayPlusDetails: details,
+    };
+    const emptyDetails: AlipayPlusDetails = {};
+
+    expect(paymentMethod.alipayPlusDetails).toEqual(details);
+    expect(chargeDetails.alipayPlusDetails).toEqual(details);
+    expect(emptyDetails.location).toBeUndefined();
+    expect(emptyDetails.reader).toBeUndefined();
   });
 });
 

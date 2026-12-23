@@ -59,6 +59,7 @@ exports[`useStripeTerminal.test.tsx Public API snapshot ensure there are no unex
     "setSimulatedCard": [Function],
     "setSimulatedCollectInputsResult": [Function],
     "setSimulatedOfflineMode": [Function],
+    "setSimulatedSurchargeConsentResult": [Function],
     "setTapToPayUxConfiguration": [Function],
     "supportsReadersOfType": [Function],
   },

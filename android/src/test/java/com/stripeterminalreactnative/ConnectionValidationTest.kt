@@ -8,6 +8,9 @@ import com.facebook.react.bridge.ReadableMap
 import com.stripe.stripeterminal.Terminal
 import com.stripe.stripeterminal.external.callable.ReaderCallback
 import com.stripe.stripeterminal.external.models.Reader
+import com.stripe.stripeterminal.external.models.SimulatedCollectInputsResult.SimulatedCollectInputsResultSucceeded
+import com.stripe.stripeterminal.external.models.SimulatedCollectInputsResult.SimulatedCollectInputsResultTimeout
+import com.stripe.stripeterminal.external.models.SimulatedSurchargeConsentResult
 import com.stripe.stripeterminal.external.models.SimulatorConfiguration
 import com.stripe.stripeterminal.external.models.TerminalErrorCode
 import com.stripe.stripeterminal.external.models.TerminalException
@@ -26,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 
 @RunWith(JUnit4::class)
@@ -66,6 +70,22 @@ class ConnectionValidationTest {
                     putString("discoveryMethod", discoveryMethod)
                 },
                 expectedMessage = "You must provide a locationId"
+            )
+        }
+    }
+
+    @Test
+    fun `easyConnect resolves invalid parameter error for unsupported discovery methods`() {
+        mapOf(
+            "bluetoothScan" to "BluetoothDiscoveryConfiguration",
+            "usb" to "UsbDiscoveryConfiguration"
+        ).forEach { (discoveryMethod, configurationName) ->
+            assertEasyConnectValidationError(
+                params = JavaOnlyMap().apply {
+                    putString("discoveryMethod", discoveryMethod)
+                    putString("locationId", "tml_123")
+                },
+                expectedMessage = "Easy connect is not supported for $configurationName"
             )
         }
     }
@@ -150,6 +170,143 @@ class ConnectionValidationTest {
                 "You must provide a reader"
             )
         }
+    }
+
+    @Test
+    fun `supportsReadersOfType resolves invalid parameter error when deviceType is missing`() {
+        assertSupportsReadersOfTypeValidationError(
+            params = JavaOnlyMap().apply {
+                putString("discoveryMethod", "internet")
+            },
+            expectedMessage = "You must provide a deviceType"
+        )
+    }
+
+    @Test
+    fun `supportsReadersOfType resolves invalid parameter error when discoveryMethod is missing`() {
+        assertSupportsReadersOfTypeValidationError(
+            params = JavaOnlyMap().apply {
+                putString("deviceType", "wisePosE")
+            },
+            expectedMessage = "You must provide a discoveryMethod"
+        )
+    }
+
+    @Test
+    fun `supportsReadersOfType resolves invalid parameter error when discoveryMethod is unknown`() {
+        assertSupportsReadersOfTypeValidationError(
+            params = JavaOnlyMap().apply {
+                putString("deviceType", "wisePosE")
+                putString("discoveryMethod", "carrierPigeon")
+            },
+            expectedMessage = "Unknown discoveryMethod: carrierPigeon"
+        )
+    }
+
+    @Test
+    fun `setSimulatedCollectInputsResult resolves invalid parameter error and leaves configuration untouched`() {
+        val promise = mockk<Promise>(relaxed = true)
+        val originalConfiguration = simulatorConfiguration
+
+        module.setSimulatedCollectInputsResult("invalid", promise)
+
+        val captured = slot<ReadableMap>()
+        verify(exactly = 1) { promise.resolve(capture(captured)) }
+        confirmVerified(promise)
+        verify(exactly = 0) { terminal.simulatorConfiguration = any() }
+        assertEquals(originalConfiguration, simulatorConfiguration)
+
+        val error = (captured.captured as JavaOnlyMap).requireMap("error")
+        assertEquals(
+            TerminalErrorCode.INVALID_REQUIRED_PARAMETER.convertToReactNativeErrorCode(),
+            error.getString("code")
+        )
+        assertEquals(
+            "The simulatedCollectInputsBehavior must be \"all\", \"none\", or \"timeout\".",
+            error.getString("message")
+        )
+        assertEquals("rn", error.getString("error_source"))
+    }
+
+    @Test
+    fun `setSimulatedCollectInputsResult preserves previously set simulator configuration`() {
+        module.setSimulatedCard("4242424242424242", mockk(relaxed = true))
+        module.setSimulatedOfflineMode(true, mockk(relaxed = true))
+        val simulatedCard = simulatorConfiguration.simulatedCard
+
+        module.setSimulatedCollectInputsResult("all", mockk(relaxed = true))
+
+        assertEquals(simulatedCard, simulatorConfiguration.simulatedCard)
+        assertEquals(true, simulatorConfiguration.offlineEnabled)
+        assertIs<SimulatedCollectInputsResultSucceeded>(
+            simulatorConfiguration.simulatedCollectInputsResult
+        )
+    }
+
+    @Test
+    fun `setSimulatedSurchargeConsentResult resolves invalid parameter error and leaves configuration untouched`() {
+        val promise = mockk<Promise>(relaxed = true)
+        val originalConfiguration = simulatorConfiguration
+
+        module.setSimulatedSurchargeConsentResult("Declined", promise)
+
+        val captured = slot<ReadableMap>()
+        verify(exactly = 1) { promise.resolve(capture(captured)) }
+        confirmVerified(promise)
+        verify(exactly = 0) { terminal.simulatorConfiguration = any() }
+        assertEquals(originalConfiguration, simulatorConfiguration)
+
+        val error = (captured.captured as JavaOnlyMap).requireMap("error")
+        assertEquals(
+            TerminalErrorCode.INVALID_REQUIRED_PARAMETER.convertToReactNativeErrorCode(),
+            error.getString("code")
+        )
+        assertEquals(
+            "The simulatedSurchargeConsentResult must be \"accepted\", \"declined\", or \"timeout\".",
+            error.getString("message")
+        )
+        assertEquals("rn", error.getString("error_source"))
+    }
+
+    @Test
+    fun `setSimulatedSurchargeConsentResult preserves previously set simulator configuration`() {
+        module.setSimulatedCard("4242424242424242", mockk(relaxed = true))
+        module.setSimulatedOfflineMode(true, mockk(relaxed = true))
+        module.setSimulatedCollectInputsResult("timeout", mockk(relaxed = true))
+        val simulatedCard = simulatorConfiguration.simulatedCard
+        val promise = mockk<Promise>(relaxed = true)
+
+        module.setSimulatedSurchargeConsentResult("declined", promise)
+
+        verify(exactly = 1) { promise.resolve(any()) }
+        assertEquals(SimulatedSurchargeConsentResult.DECLINED, simulatorConfiguration.simulatedSurchargeConsentResult)
+        assertEquals(simulatedCard, simulatorConfiguration.simulatedCard)
+        assertEquals(true, simulatorConfiguration.offlineEnabled)
+        assertIs<SimulatedCollectInputsResultTimeout>(simulatorConfiguration.simulatedCollectInputsResult)
+    }
+
+    private fun assertSupportsReadersOfTypeValidationError(
+        params: JavaOnlyMap,
+        expectedMessage: String
+    ) {
+        val promise = mockk<Promise>(relaxed = true)
+
+        module.supportsReadersOfType(params, promise)
+
+        val captured = slot<ReadableMap>()
+        verify(exactly = 1) { promise.resolve(capture(captured)) }
+        confirmVerified(promise)
+        verify(exactly = 0) { terminal.supportsReadersOfType(any(), any()) }
+
+        val errorWrapper = captured.captured as JavaOnlyMap
+        val error = errorWrapper.requireMap("error")
+        assertEquals(STRIPE_ERROR, error.getString("name"))
+        assertEquals(
+            TerminalErrorCode.INVALID_REQUIRED_PARAMETER.convertToReactNativeErrorCode(),
+            error.getString("code")
+        )
+        assertEquals(expectedMessage, error.getString("message"))
+        assertEquals("rn", error.getString("error_source"))
     }
 
     private fun assertEasyConnectValidationError(

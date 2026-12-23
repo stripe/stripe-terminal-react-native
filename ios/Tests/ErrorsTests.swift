@@ -140,31 +140,26 @@ final class ErrorsTests: XCTestCase {
                 "simulated": true,
                 "reader": ["serialNumber": "SIMULATED"],
             ]
-            let expected = Errors.createErrorFromNSError(
-                nsError: NSError(
-                    domain: "StripeTerminal",
-                    code: -1,
-                    userInfo: [NSLocalizedDescriptionKey: "Location ID is required for \(label) connection"]
-                ),
-                source: .rn
-            )
             var easyResults: [[String: Any]] = []
             sut.easyConnect(
                 params: params,
                 resolver: { easyResults.append($0 as? [String: Any] ?? [:]) },
                 rejecter: { _, _, _ in XCTFail("Missing location should resolve") }
             )
-            XCTAssertEqual(easyResults.count, 1, method)
-            XCTAssertEqual(easyResults.first as NSDictionary?, expected as NSDictionary, method)
-
             var connectResults: [[String: Any]] = []
             sut.connectReader(
                 params: params,
                 resolver: { connectResults.append($0 as? [String: Any] ?? [:]) },
                 rejecter: { _, _, _ in XCTFail("Missing location should resolve") }
             )
-            XCTAssertEqual(connectResults.count, 1, method)
-            XCTAssertEqual(connectResults.first as NSDictionary?, expected as NSDictionary, method)
+
+            for results in [easyResults, connectResults] {
+                XCTAssertEqual(results.count, 1, method)
+                let error = try XCTUnwrap(results.first?["error"] as? [String: Any], method)
+                XCTAssertEqual(error["code"] as? String, "INVALID_REQUIRED_PARAMETER", method)
+                XCTAssertEqual(error["error_source"] as? String, "rn", method)
+                XCTAssertEqual(error["message"] as? String, "Location ID is required for \(label) connection", method)
+            }
         }
     }
 
@@ -650,7 +645,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed integration mapping for \(errorCode)")
+                          "Failed integration mapping for \(errorCode.stringValue)")
         }
     }
 
@@ -678,7 +673,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed Bluetooth mapping for \(errorCode)")
+                          "Failed Bluetooth mapping for \(errorCode.stringValue)")
         }
     }
 
@@ -713,7 +708,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed Reader mapping for \(errorCode)")
+                          "Failed Reader mapping for \(errorCode.stringValue)")
         }
     }
 
@@ -722,6 +717,7 @@ final class ErrorsTests: XCTestCase {
         let testCases: [(ErrorCode.Code, String)] = [
             (.declinedByStripeAPI, "DECLINED_BY_STRIPE_API"),
             (.declinedByReader, "DECLINED_BY_READER"),
+            (.fleetPurchaseRestrictionViolated, "FLEET_PURCHASE_RESTRICTION_VIOLATED"),
             (.refundFailed, "STRIPE_API_ERROR"),
             (.cardInsertNotRead, "CARD_INSERT_NOT_READ"),
             (.cardSwipeNotRead, "CARD_SWIPE_NOT_READ"),
@@ -741,7 +737,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed Payment mapping for \(errorCode)")
+                          "Failed Payment mapping for \(errorCode.stringValue)")
         }
     }
 
@@ -769,7 +765,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed Network mapping for \(errorCode)")
+                          "Failed Network mapping for \(errorCode.stringValue)")
         }
     }
 
@@ -806,7 +802,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed Offline mapping for \(errorCode)")
+                          "Failed Offline mapping for \(errorCode.stringValue)")
         }
     }
 
@@ -826,7 +822,7 @@ final class ErrorsTests: XCTestCase {
             (.collectInputsTimedOut, "COLLECT_INPUTS_TIMED_OUT"),
             (.collectInputsInvalidParameter, "COLLECT_INPUTS_INVALID_PARAMETER"),
             (.collectInputsUnsupported, "COLLECT_INPUTS_UNSUPPORTED"),
-            (.surchargeNoticeRequiresUpdatePaymentIntent, "ALLOW_REDISPLAY_INVALID"),
+            (.surchargeNoticeRequiresUpdatePaymentIntent, "UNSUPPORTED_OPERATION"),
             (.surchargeUnavailableWithDynamicCurrencyConversion, "UNEXPECTED_OPERATION"),
             (.requestDynamicCurrencyConversionRequiresUpdatePaymentIntent, "UNEXPECTED_OPERATION"),
             (.dynamicCurrencyConversionNotAvailable, "UNEXPECTED_OPERATION"),
@@ -843,7 +839,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed Miscellaneous mapping for \(errorCode)")
+                          "Failed Miscellaneous mapping for \(errorCode.stringValue)")
         }
     }
 
@@ -896,7 +892,7 @@ final class ErrorsTests: XCTestCase {
 
             // THEN it should map to correct RN error code
             XCTAssertEqual(error["code"] as? String, expectedRNCode,
-                          "Failed Additional case mapping for \(errorCode)")
+                          "Failed Additional case mapping for \(errorCode.stringValue)")
         }
     }
 

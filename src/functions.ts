@@ -45,6 +45,7 @@ import type {
   PaymentIntent,
   QrCodeDisplayData,
   PaymentOption,
+  SimulatedSurchargeConsentResult,
 } from './types';
 import type { StripeError } from './types/StripeError';
 import type { InternalStripeError } from './Errors/InternalStripeError';
@@ -58,10 +59,23 @@ import { Platform, NativeModules, NativeEventEmitter } from 'react-native';
 
 const { StripeTerminalReactNative } = NativeModules;
 
-let eventEmitter: NativeEventEmitter | null = null;
+// Payload types per native event, so addListener infers them from the event name.
+type TerminalEventMap = {
+  onPaymentMethodSelectionRequired: [
+    {
+      paymentIntent: PaymentIntent.Type;
+      availablePaymentOptions: PaymentOption[];
+    },
+  ];
+  onQrCodeDisplayRequired: [
+    { paymentIntent: PaymentIntent.Type; qrData: QrCodeDisplayData },
+  ];
+};
+
+let eventEmitter: NativeEventEmitter<TerminalEventMap> | null = null;
 function getEventEmitter() {
   if (!eventEmitter) {
-    eventEmitter = new NativeEventEmitter(StripeTerminalReactNative);
+    eventEmitter = new NativeEventEmitter<TerminalEventMap>(StripeTerminalReactNative);
   }
   return eventEmitter;
 }
@@ -89,7 +103,7 @@ function setupPaymentMethodSelectionListener() {
   if (storedOnPaymentMethodSelectionRequired) {
     paymentMethodSelectionSubscription = getEventEmitter().addListener(
       'onPaymentMethodSelectionRequired',
-      ({ paymentIntent, availablePaymentOptions }: { paymentIntent: PaymentIntent.Type; availablePaymentOptions: PaymentOption[] }) => {
+      ({ paymentIntent, availablePaymentOptions }) => {
         if (storedOnPaymentMethodSelectionRequired) {
           storedOnPaymentMethodSelectionRequired(paymentIntent, availablePaymentOptions, {
             selectPaymentOption: (optionType: string) => selectPaymentOption(optionType),
@@ -109,7 +123,7 @@ function setupQrCodeDisplayListener() {
   if (storedOnQrCodeDisplayRequired) {
     qrCodeDisplaySubscription = getEventEmitter().addListener(
       'onQrCodeDisplayRequired',
-      ({ paymentIntent, qrData }: { paymentIntent: PaymentIntent.Type; qrData: QrCodeDisplayData }) => {
+      ({ paymentIntent, qrData }) => {
         if (storedOnQrCodeDisplayRequired) {
           storedOnQrCodeDisplayRequired(paymentIntent, qrData, {
             confirmQrCodeDisplayed: () => confirmQrCodeDisplayed(),
@@ -525,6 +539,16 @@ export async function setSimulatedCollectInputsResult(
   return Logger.traceSdkMethod(async () => {
     return callBridge(() => StripeTerminalSdk.setSimulatedCollectInputsResult(simulatedCollectInputsBehavior));
   }, 'setSimulatedCollectInputsResult')(simulatedCollectInputsBehavior);
+}
+
+export async function setSimulatedSurchargeConsentResult(
+  simulatedSurchargeConsentResult: SimulatedSurchargeConsentResult
+): Promise<{ error?: StripeError }> {
+  return Logger.traceSdkMethod(async (innerResult) => {
+    return callBridge(() =>
+      StripeTerminalSdk.setSimulatedSurchargeConsentResult(innerResult)
+    );
+  }, 'setSimulatedSurchargeConsentResult')(simulatedSurchargeConsentResult);
 }
 
 export async function processRefund(

@@ -63,7 +63,6 @@ import com.stripe.stripeterminal.external.models.SetupIntent
 import com.stripe.stripeterminal.external.models.SetupIntentCancellationParameters
 import com.stripe.stripeterminal.external.models.SignatureInput
 import com.stripe.stripeterminal.external.models.SimulatedCard
-import com.stripe.stripeterminal.external.models.SimulatorConfiguration
 import com.stripe.stripeterminal.external.models.TestReaderUpdate
 import com.stripe.stripeterminal.external.models.TapToPayUxConfiguration
 import com.stripe.stripeterminal.external.models.TapUseCase
@@ -176,13 +175,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
         val localeParams = requireNonNullParameter(params.getMap("localeConfig")) {
             "You must provide a localeConfig"
         }
-        val localeConfig = try {
-            mapToLocaleConfig(localeParams)
-        } catch (e: TerminalException) {
-            // The native locale builder validates hardcoded BCP 47 language tags.
-            promise.resolve(createError(e, ErrorSource.NATIVE))
-            return@withExceptionResolver
-        }
+        val localeConfig = mapToLocaleConfig(localeParams)
         val requiredLocaleConfig = requireNonNullParameter(localeConfig) {
             "You must provide a valid localeConfig"
         }
@@ -194,19 +187,14 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
             val terminalListener = RNTerminalListener(context)
             val offlineListener = RNOfflineListener(context)
 
-            try {
-                Terminal.init(
-                    applicationContext,
-                    logLevel,
-                    tokenProviderToUse,
-                    terminalListener,
-                    offlineListener,
-                    requiredLocaleConfig
-                )
-            } catch (e: TerminalException) {
-                promise.resolve(createError(e, ErrorSource.NATIVE))
-                return@withExceptionResolver
-            }
+            Terminal.init(
+                applicationContext,
+                logLevel,
+                tokenProviderToUse,
+                terminalListener,
+                offlineListener,
+                requiredLocaleConfig
+            )
             NativeTypeFactory.writableNativeMap()
         } else {
             terminal.setTerminalListener(RNTerminalListener(context))
@@ -298,19 +286,36 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     @Suppress("unused")
-    fun setSimulatedCollectInputsResult(simulatedCollectInputsBehavior: String, promise: Promise) {
+    fun setSimulatedCollectInputsResult(
+        simulatedCollectInputsBehavior: String,
+        promise: Promise
+    ) = withExceptionResolver(promise) {
         val validBehavior = setOf("all", "none", "timeout")
-        if (simulatedCollectInputsBehavior !in validBehavior) {
-            promise.reject(
-                "Failed",
-                "The simulatedCollectInputsBehavior must be \"all\", \"none\", or \"timeout\"."
-            )
+        requireNonNullParameter(simulatedCollectInputsBehavior.takeIf { it in validBehavior }) {
+            "The simulatedCollectInputsBehavior must be \"all\", \"none\", or \"timeout\"."
         }
 
-        terminal.simulatorConfiguration = SimulatorConfiguration(
+        terminal.simulatorConfiguration = terminal.simulatorConfiguration.copy(
             simulatedCollectInputsResult = mapFromSimulatedCollectInputsBehavior(
                 simulatedCollectInputsBehavior
             )
+        )
+        promise.resolve(NativeTypeFactory.writableNativeMap())
+    }
+
+    @ReactMethod
+    @Suppress("unused")
+    fun setSimulatedSurchargeConsentResult(
+        simulatedSurchargeConsentResult: String,
+        promise: Promise
+    ) = withExceptionResolver(promise) {
+        val consentResult = requireNonNullParameter(
+            mapToSimulatedSurchargeConsentResult(simulatedSurchargeConsentResult)
+        ) {
+            "The simulatedSurchargeConsentResult must be \"accepted\", \"declined\", or \"timeout\"."
+        }
+        terminal.simulatorConfiguration = terminal.simulatorConfiguration.copy(
+            simulatedSurchargeConsentResult = consentResult
         )
         promise.resolve(NativeTypeFactory.writableNativeMap())
     }
@@ -461,7 +466,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
                     "You must provide a locationId"
                 }
                 if (testReaderUpdate != null) {
-                    throw TerminalException(
+                    throw bridgeError(
                         TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
                         "testReaderUpdate is not supported for Tap to Pay on Android"
                     )
@@ -559,12 +564,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
                     testReaderUpdate = testReaderUpdate,
                     animationParams = params.getMap("appTransitionAnimation")
                 )
-                val connectedReader = try {
-                    terminal.connectReader(selectedReader, connConfig)
-                } catch (e: TerminalException) {
-                    promise.resolve(createError(e, ErrorSource.NATIVE))
-                    return@withSuspendExceptionResolver
-                }
+                val connectedReader = terminal.connectReader(selectedReader, connConfig)
                 promise.resolve(
                     nativeMapOf {
                         putMap("reader", mapFromReader(connectedReader))
@@ -655,7 +655,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
     @OptIn(OfflineMode::class)
     @ReactMethod
     @Suppress("unused")
-    fun createPaymentIntent(params: ReadableMap, promise: Promise) {
+    fun createPaymentIntent(params: ReadableMap, promise: Promise) = withExceptionResolver(promise) {
         val amount = getInt(params, "amount") ?: 0
         val currency = params.getString("currency") ?: ""
         val paymentMethods = params.getArray("paymentMethodTypes")
@@ -694,6 +694,15 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
             )
         } ?: run {
             PaymentIntentParameters.Builder()
+        }
+
+        try {
+            mapToPaymentIntentHooks(params)?.let { intentParams.setHooks(it) }
+        } catch (e: IllegalArgumentException) {
+            // The native hooks builders reject values such as a blank calculation. Keep that
+            // attributed to the native SDK, as on iOS, whatever the resolver's default is.
+            promise.resolve(createError(e, ErrorSource.NATIVE))
+            return@withExceptionResolver
         }
 
         description?.let {
@@ -809,7 +818,11 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
 
         terminal.createPaymentIntent(
             intentParams.build(),
-            RNPaymentIntentCallback(promise, uuid, onPaymentIntentSuccess = { paymentIntents[uuid] = it }),
+            RNPaymentIntentCallback(
+                promise, uuid,
+                onPaymentIntentSuccess = { paymentIntents[uuid] = it },
+                onPaymentIntentFailure = { paymentIntents[uuid] = it },
+            ),
             CreateConfiguration(offlineBehaviorParam)
         )
     }
@@ -844,10 +857,11 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
     @OptIn(OfflineMode::class)
     @ReactMethod
     @Suppress("unused")
-    fun retrievePaymentIntent(clientSecret: String, promise: Promise) {
+    fun retrievePaymentIntent(clientSecret: String?, promise: Promise) = withExceptionResolver(promise) {
+        val secret = requireNonNullParameter(clientSecret) { "You must provide a clientSecret" }
         val uuid = UUID.randomUUID().toString()
         terminal.retrievePaymentIntent(
-            clientSecret,
+            secret,
             RNPaymentIntentCallback(promise, uuid, onPaymentIntentSuccess = { paymentIntents[uuid] = it })
         )
     }
@@ -861,13 +875,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
         val paymentIntent = getPaymentIntentFromParams(params)
         val uuid = getUuidFromPaymentIntentParams(params)
 
-        val config = try {
-            buildConfirmPaymentIntentConfiguration(params)
-        } catch (e: TerminalException) {
-            // Only the SDK surcharge builder supplies TerminalException from this configuration path.
-            promise.resolve(createError(e, ErrorSource.NATIVE))
-            return@withExceptionResolver
-        }
+        val config = buildConfirmPaymentIntentConfiguration(params)
 
         confirmPaymentIntentCancelable = terminal.confirmPaymentIntent(
             paymentIntent,
@@ -888,13 +896,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
         val paymentIntent = getPaymentIntentFromParams(params)
         val uuid = getUuidFromPaymentIntentParams(params)
 
-        val confirmPaymentIntentConfig = try {
-            buildConfirmPaymentIntentConfiguration(params)
-        } catch (e: TerminalException) {
-            // Only the SDK surcharge builder supplies TerminalException from this configuration path.
-            promise.resolve(createError(e, ErrorSource.NATIVE))
-            return@withExceptionResolver
-        }
+        val confirmPaymentIntentConfig = buildConfirmPaymentIntentConfiguration(params)
         val collectPaymentIntentConfig = buildCollectPaymentIntentConfiguration(params)
 
         processPaymentIntentCancelable = terminal.processPaymentIntent(
@@ -929,7 +931,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
             else -> {
                 val paymentMethodType = mapToPaymentMethodDetailsType(paymentOptionType)
                 if (paymentMethodType == null) {
-                    throw TerminalException(
+                    throw bridgeError(
                         TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
                         "Invalid payment option type: $paymentOptionType"
                     )
@@ -946,7 +948,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
     fun failPaymentMethodSelection(errorMessage: String?, promise: Promise) = withExceptionResolver(promise) {
         val callback = paymentMethodSelectionCallback.getAndSet(null)
         if (callback == null) {
-            throw TerminalException(
+            throw bridgeError(
                 TerminalErrorCode.CANCELED,
                 "No payment method selection callback available"
             )
@@ -964,7 +966,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
     fun confirmQrCodeDisplayed(promise: Promise) = withExceptionResolver(promise) {
         val callback = qrCodeDisplayCallback.getAndSet(null)
         if (callback == null) {
-            throw TerminalException(
+            throw bridgeError(
                 TerminalErrorCode.CANCELED,
                 "No QR code display callback available"
             )
@@ -979,7 +981,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
     fun failQrCodeDisplay(errorMessage: String?, promise: Promise) = withExceptionResolver(promise) {
         val callback = qrCodeDisplayCallback.getAndSet(null)
         if (callback == null) {
-            throw TerminalException(
+            throw bridgeError(
                 TerminalErrorCode.CANCELED,
                 "No QR code display callback available"
             )
@@ -1015,10 +1017,11 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     @Suppress("unused")
-    fun retrieveSetupIntent(clientSecret: String, promise: Promise) {
+    fun retrieveSetupIntent(clientSecret: String?, promise: Promise) = withExceptionResolver(promise) {
+        val secret = requireNonNullParameter(clientSecret) { "You must provide a clientSecret" }
         val uuid = UUID.randomUUID().toString()
         terminal.retrieveSetupIntent(
-            clientSecret,
+            secret,
             RNSetupIntentCallback(promise, uuid, onSetupIntentSuccess = { setupIntents[uuid] = it })
         )
     }
@@ -1188,7 +1191,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
                 } else if (!chargeId.isNullOrBlank()) {
                     ProcessRefundParameters.ByChargeId(chargeId, amount, currency)
                 } else {
-                    throw TerminalException(
+                    throw bridgeError(
                         TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
                         "You must provide either a charge ID or a payment intent ID."
                     )
@@ -1483,7 +1486,7 @@ class StripeTerminalReactNativeModule(reactContext: ReactApplicationContext) :
 
     @ReactMethod
     @Suppress("unused")
-    fun supportsReadersOfType(params: ReadableMap, promise: Promise) {
+    fun supportsReadersOfType(params: ReadableMap, promise: Promise) = withExceptionResolver(promise) {
         val deviceTypeParams = requireNonNullParameter(params.getString("deviceType")) {
             "You must provide a deviceType"
         }

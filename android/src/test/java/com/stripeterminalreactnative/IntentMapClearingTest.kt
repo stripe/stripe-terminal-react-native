@@ -1,7 +1,9 @@
 package com.stripeterminalreactnative
 
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
+import com.facebook.react.bridge.WritableMap
 import com.stripe.stripeterminal.Terminal
 import com.stripe.stripeterminal.external.callable.Callback
 import com.stripe.stripeterminal.external.callable.Cancelable
@@ -15,6 +17,7 @@ import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.slot
 import io.mockk.unmockkObject
+import io.mockk.verify
 import org.junit.After
 import org.junit.Before
 import org.junit.ClassRule
@@ -126,11 +129,19 @@ class IntentMapClearingTest {
     }
 
     @Test
-    fun `clearCachedCredentials clears both paymentIntents and setupIntents`() {
+    fun `clearCachedCredentials clears native credentials and both maps when initialized`() {
         populateMaps()
-        module.clearCachedCredentials(mockk(relaxed = true))
-        assertTrue(module.paymentIntents.isEmpty())
-        assertTrue(module.setupIntents.isEmpty())
+        val promise = mockk<Promise>(relaxed = true)
+        every { promise.resolve(any()) } answers {
+            assertTrue(firstArg<WritableMap>().toHashMap().isEmpty())
+            assertTrue(module.paymentIntents.isEmpty())
+            assertTrue(module.setupIntents.isEmpty())
+        }
+
+        module.clearCachedCredentials(promise)
+
+        verify(exactly = 1) { terminal.clearCachedCredentials() }
+        verify(exactly = 1) { promise.resolve(any()) }
     }
 
     // =====================================================================

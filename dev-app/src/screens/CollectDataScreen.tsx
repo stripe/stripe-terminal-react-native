@@ -1,7 +1,7 @@
 import { useNavigation } from '@react-navigation/core';
 import React, { useContext, useState } from 'react';
 import { StyleSheet, Platform } from 'react-native';
-import { Picker } from '@react-native-picker/picker';
+import DropdownPicker from '../components/DropdownPicker';
 import {
   useStripeTerminal,
   CollectDataType,
@@ -9,6 +9,7 @@ import {
 } from '@stripe/stripe-terminal-react-native';
 import { colors } from '../colors';
 import { LogContext } from '../components/LogContext';
+import { AppContext } from '../AppContext';
 import { DevAppError } from '../errors/DevAppError';
 
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
@@ -24,6 +25,7 @@ const CUSTOMER_CANCELLATION = [
 
 export default function CollectDataScreen() {
   const { addLogs, clearLogs, setCancel } = useContext(LogContext);
+  const { api } = useContext(AppContext);
   const navigation = useNavigation<NavigationProp<RouteParamList>>();
   const [customerCancellation, setCustomerCancellation] =
     useState<CustomerCancellation>('enableIfAvailable');
@@ -85,7 +87,49 @@ export default function CollectDataScreen() {
           },
         ],
       });
+
+      if (collectedData.stripeId) {
+        await _retrieveCollectedData(collectedData.stripeId);
+      }
     }
+  };
+
+  const _retrieveCollectedData = async (id: string) => {
+    const resp = await api.retrieveReaderCollectedData(id);
+
+    if ('error' in resp) {
+      addLogs({
+        name: 'Collect Data',
+        events: [
+          {
+            name: 'Retrieve Collected Data Failed',
+            description: 'api.retrieveReaderCollectedData',
+            metadata: {
+              errorCode: resp.error?.code,
+              errorMessage: resp.error?.message,
+            },
+          },
+        ],
+      });
+      return;
+    }
+
+    addLogs({
+      name: 'Collect Data',
+      events: [
+        {
+          name: 'Collected Data',
+          description: 'api.retrieveReaderCollectedData',
+          metadata: {
+            id: resp.id,
+            type: resp.type,
+            magstripe: JSON.stringify(resp.magstripe),
+            created: String(resp.created),
+            livemode: String(resp.livemode),
+          },
+        },
+      ],
+    });
   };
 
   const _collectNfcUid = async () => {
@@ -154,7 +198,7 @@ export default function CollectDataScreen() {
     >
       <List bolded={false} topSpacing={false} title=" ">
         <List bolded={false} topSpacing={false} title="Customer Cancellation">
-          <Picker
+          <DropdownPicker
             selectedValue={customerCancellation}
             style={styles.picker}
             itemStyle={styles.pickerItem}
@@ -164,14 +208,14 @@ export default function CollectDataScreen() {
             }
           >
             {CUSTOMER_CANCELLATION.map((a) => (
-              <Picker.Item
+              <DropdownPicker.Item
                 key={a.value}
                 label={a.label}
                 testID={a.value}
                 value={a.value}
               />
             ))}
-          </Picker>
+          </DropdownPicker>
         </List>
         <ListItem
           color={colors.blue}

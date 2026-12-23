@@ -13,6 +13,7 @@ import com.stripe.stripeterminal.external.DonationApi
 import com.stripe.stripeterminal.external.InternalApi
 import com.stripe.stripeterminal.external.Surcharging
 import com.stripe.stripeterminal.external.models.Address
+import com.stripe.stripeterminal.external.models.AlipayPlusDetails
 import com.stripe.stripeterminal.external.models.AppTransitionAnimation
 import com.stripe.stripeterminal.external.models.AppTransitionPreset
 import com.stripe.stripeterminal.external.models.TerminalErrorCode
@@ -62,6 +63,8 @@ import com.stripe.stripeterminal.external.models.OfflineCardPresentDetails
 import com.stripe.stripeterminal.external.models.OfflineDetails
 import com.stripe.stripeterminal.external.models.OfflineStatus
 import com.stripe.stripeterminal.external.models.PaymentIntent
+import com.stripe.stripeterminal.external.models.PaymentIntentHooks
+import com.stripe.stripeterminal.external.models.PaymentIntentHooksParameters
 import com.stripe.stripeterminal.external.models.PaymentIntentStatus
 import com.stripe.stripeterminal.external.models.PaymentMethod
 import com.stripe.stripeterminal.external.models.PaymentMethodDetails
@@ -108,6 +111,7 @@ import com.stripe.stripeterminal.external.models.SimulatedCollectInputsResult
 import com.stripe.stripeterminal.external.models.SimulatedCollectInputsResult.SimulatedCollectInputsResultSucceeded
 import com.stripe.stripeterminal.external.models.SimulatedCollectInputsResult.SimulatedCollectInputsResultTimeout
 import com.stripe.stripeterminal.external.models.SimulatedCollectInputsSkipBehavior
+import com.stripe.stripeterminal.external.models.SimulatedSurchargeConsentResult
 import com.stripe.stripeterminal.external.models.SurchargeConfiguration
 import com.stripe.stripeterminal.external.models.SurchargeConsent
 import com.stripe.stripeterminal.external.models.SwishDetails
@@ -416,9 +420,50 @@ internal fun mapToSetupIntentCollectionReason(reason: String?): CollectSetupInte
     }
 }
 
+internal fun mapToPaymentIntentHooks(params: ReadableMap): PaymentIntentHooksParameters? {
+    fun getOptionalMap(parent: ReadableMap, key: String, path: String): ReadableMap? {
+        if (!parent.hasKey(key) || parent.isNull(key)) return null
+        requireNonNullParameter(parent.getType(key).takeIf { it == ReadableType.Map }) {
+            "$path must be an object"
+        }
+        return parent.getMap(key)
+    }
+
+    val hooks = getOptionalMap(params, "hooks", "hooks") ?: return null
+    val builder = PaymentIntentHooksParameters.Builder()
+    getOptionalMap(hooks, "inputs", "hooks.inputs")?.let { inputs ->
+        val inputsBuilder = PaymentIntentHooksParameters.InputsParameters.Builder()
+        getOptionalMap(inputs, "tax", "hooks.inputs.tax")?.let { tax ->
+            val calculation = requireNonNullParameter(
+                if (tax.hasKey("calculation") && !tax.isNull("calculation") &&
+                    tax.getType("calculation") == ReadableType.String
+                ) tax.getString("calculation") else null
+            ) { "hooks.inputs.tax.calculation must be a String" }
+            inputsBuilder.setTax(
+                PaymentIntentHooksParameters.InputsParameters.TaxParameters.Builder(calculation).build()
+            )
+        }
+        builder.setInputs(inputsBuilder.build())
+    }
+    return builder.build()
+}
+
+internal fun mapFromPaymentIntentHooks(hooks: PaymentIntentHooks): ReadableMap = nativeMapOf {
+    hooks.inputs?.let { inputs ->
+        putMap("inputs", nativeMapOf {
+            inputs.tax?.let { tax ->
+                putMap("tax", nativeMapOf {
+                    tax.calculation?.let { putString("calculation", it) }
+                })
+            }
+        })
+    }
+}
+
 internal fun mapFromPaymentIntent(paymentIntent: PaymentIntent, uuid: String): ReadableMap =
     nativeMapOf {
         paymentIntent.id?.let { putString("id", it) }
+        paymentIntent.hooks?.let { putMap("hooks", mapFromPaymentIntentHooks(it)) }
         putInt("amount", paymentIntent.amount.toInt())
         putInt("amountCapturable", paymentIntent.amountCapturable.toInt())
         putMap("amountDetails", mapFromAmountDetails(paymentIntent.amountDetails))
@@ -913,6 +958,14 @@ internal fun mapFromSimulatedCollectInputsBehavior(behavior: String?): Simulated
     }
 }
 
+internal fun mapToSimulatedSurchargeConsentResult(result: String): SimulatedSurchargeConsentResult? =
+    when (result) {
+        "accepted" -> SimulatedSurchargeConsentResult.ACCEPTED
+        "declined" -> SimulatedSurchargeConsentResult.DECLINED
+        "timeout" -> SimulatedSurchargeConsentResult.TIMEOUT
+        else -> null
+    }
+
 private fun convertToUnixTimestamp(timestamp: Long): String = (timestamp * 1000).toString()
 
 internal fun mapFromReaderSoftwareUpdate(update: ReaderSoftwareUpdate?): WritableMap? =
@@ -1097,6 +1150,10 @@ internal fun mapFromPaymentMethod(paymentMethod: PaymentMethod?): ReadableMap? =
                 "swishDetails",
                 mapFromSwishDetails(it.swishDetails)
             )
+            putMap(
+                "alipayPlusDetails",
+                mapFromAlipayPlusDetails(it.alipayPlusDetails)
+            )
             putMap("cardDetails", mapFromCardDetails(it.cardDetails))
             putString("customer", it.customer)
             putString("id", it.id)
@@ -1155,6 +1212,10 @@ private fun mapFromPaymentMethodDetails(paymentMethodDetails: PaymentMethodDetai
                 "swishDetails",
                 mapFromSwishDetails(paymentMethodDetails.swishDetails)
             )
+            putMap(
+                "alipayPlusDetails",
+                mapFromAlipayPlusDetails(paymentMethodDetails.alipayPlusDetails)
+            )
             if (paymentMethodDetails.cardDetails != null) {
                 putMap("cardDetails", mapFromCardDetails(paymentMethodDetails.cardDetails))
             }
@@ -1174,6 +1235,7 @@ internal fun mapFromPaymentMethodDetailsType(type: PaymentMethodType?): String {
         PaymentMethodType.PAYPAY -> "paypay"
         PaymentMethodType.KLARNA -> "klarna"
         PaymentMethodType.SWISH -> "swish"
+        PaymentMethodType.ALIPAY_PLUS -> "alipay_plus"
         else -> "unknown"
     }
 }
@@ -1211,6 +1273,7 @@ internal fun mapToPaymentMethodDetailsType(type: String): PaymentMethodType? {
         "paypay" -> PaymentMethodType.PAYPAY
         "klarna" -> PaymentMethodType.KLARNA
         "swish" -> PaymentMethodType.SWISH
+        "alipay_plus" -> PaymentMethodType.ALIPAY_PLUS
         else -> null
     }
 }
@@ -1339,6 +1402,14 @@ private fun mapFromSwishDetails(swishDetails: SwishDetails?): ReadableMap? =
         }
     }
 
+private fun mapFromAlipayPlusDetails(alipayPlusDetails: AlipayPlusDetails?): ReadableMap? =
+    alipayPlusDetails?.let {
+        nativeMapOf {
+            putString("location", it.location)
+            putString("reader", it.reader)
+        }
+    }
+
 private fun mapFromSetupIntentOfflineDetails(offlineDetails: SetupIntentOfflineDetails?): ReadableMap? =
     offlineDetails?.let {
         nativeMapOf {
@@ -1390,7 +1461,10 @@ internal fun getEasyConnectConfiguration(
             AppsOnDevicesEasyConnectionConfiguration(discoveryConfiguration, connectionConfiguration)
         }
         else -> {
-            throw IllegalArgumentException("Easy connect is not supported for ${discoveryConfiguration::class.simpleName}")
+            throw bridgeError(
+                TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
+                "Easy connect is not supported for ${discoveryConfiguration::class.simpleName}"
+            )
         }
     }
 }
@@ -1633,7 +1707,7 @@ internal fun mapToReaderSettingsParameters(params: ReadableMap): ReaderSettingsP
     val hasAccessibility = params.hasKey("textToSpeechViaSpeakers")
     val hasBuzzerVolume = params.hasKey("buzzerVolume")
     if (hasAccessibility == hasBuzzerVolume) {
-        throw TerminalException(
+        throw bridgeError(
             TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
             "You must provide exactly one of textToSpeechViaSpeakers or buzzerVolume."
         )
@@ -1643,7 +1717,7 @@ internal fun mapToReaderSettingsParameters(params: ReadableMap): ReaderSettingsP
         if (params.isNull("textToSpeechViaSpeakers") ||
             params.getType("textToSpeechViaSpeakers") != ReadableType.Boolean
         ) {
-            throw TerminalException(
+            throw bridgeError(
                 TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
                 "textToSpeechViaSpeakers must be a boolean."
             )
@@ -1654,7 +1728,7 @@ internal fun mapToReaderSettingsParameters(params: ReadableMap): ReaderSettingsP
     }
 
     if (params.isNull("buzzerVolume") || params.getType("buzzerVolume") != ReadableType.Map) {
-        throw TerminalException(
+        throw bridgeError(
             TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
             "buzzerVolume must be an object."
         )
@@ -1665,7 +1739,7 @@ internal fun mapToReaderSettingsParameters(params: ReadableMap): ReaderSettingsP
     if (!buzzerVolume.hasKey("level") || buzzerVolume.isNull("level") ||
         buzzerVolume.getType("level") != ReadableType.String
     ) {
-        throw TerminalException(
+        throw bridgeError(
             TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
             "You must provide buzzerVolume.level."
         )
@@ -1675,27 +1749,27 @@ internal fun mapToReaderSettingsParameters(params: ReadableMap): ReaderSettingsP
         "high" -> BuzzerVolumeLevel.High
         "custom" -> {
             if (!buzzerVolume.hasKey("volume") || buzzerVolume.isNull("volume")) {
-                throw TerminalException(
+                throw bridgeError(
                     TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
                     "You must provide volume when buzzerVolume.level is custom."
                 )
             }
             if (buzzerVolume.getType("volume") != ReadableType.Number) {
-                throw TerminalException(
+                throw bridgeError(
                     TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
                     "buzzerVolume.volume must be an integer."
                 )
             }
             val volume = buzzerVolume.getDouble("volume")
             if (volume % 1 != 0.0) {
-                throw TerminalException(
+                throw bridgeError(
                     TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
                     "buzzerVolume.volume must be an integer."
                 )
             }
             BuzzerVolumeLevel.Exact(volume.toInt())
         }
-        else -> throw TerminalException(
+        else -> throw bridgeError(
             TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
             "Unsupported buzzerVolume.level: $levelParam."
         )
@@ -1953,12 +2027,12 @@ fun mapToTheme(theme: String?): TapToPayUxConfiguration.Theme {
 
 fun hexToArgb(color: String): Int {
     if (color.isEmpty()) {
-        throw TerminalException(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Invalid ARGB hex format")
+        throw bridgeError(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Invalid ARGB hex format")
     }
     return try {
         Color.parseColor(color)
     } catch (e: IllegalArgumentException) {
-        throw TerminalException(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Invalid ARGB hex format")
+        throw bridgeError(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Invalid ARGB hex format")
     }
 }
 
@@ -2138,7 +2212,7 @@ internal fun mapToAppTransitionAnimation(params: ReadableMap?): AppTransitionAni
         "preset" -> {
             val preset = when (val presetValue = params.getString("preset")) {
                 "slideFromBottom" -> AppTransitionPreset.SLIDE_FROM_BOTTOM
-                else -> throw TerminalException(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Unknown AppTransitionPreset: $presetValue")
+                else -> throw bridgeError(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Unknown AppTransitionPreset: $presetValue")
             }
             AppTransitionAnimation.Preset(preset)
         }
@@ -2147,6 +2221,6 @@ internal fun mapToAppTransitionAnimation(params: ReadableMap?): AppTransitionAni
             val exitAnim = getInt(params, "exitAnim") ?: AppTransitionAnimation.Custom.NO_ANIMATION
             AppTransitionAnimation.Custom(enterAnim, exitAnim)
         }
-        else -> throw TerminalException(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Unknown AppTransitionAnimation type: $type")
+        else -> throw bridgeError(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, "Unknown AppTransitionAnimation type: $type")
     }
 }

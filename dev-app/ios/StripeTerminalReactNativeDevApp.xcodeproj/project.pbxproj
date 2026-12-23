@@ -269,7 +269,7 @@
 			);
 			mainGroup = 83CBB9F61A601CBA00E9B192;
 			packageReferences = (
-				E299AF84623C0517405C648F /* XCRemoteSwiftPackageReference "stripe-terminal-ios-spm" */,
+				4CD6F9F14109116B26EB6DA3 /* XCRemoteSwiftPackageReference "stripe-terminal-ios-spm" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 83CBBA001A601CBA00E9B192 /* Products */;
@@ -635,6 +635,7 @@
 					"-DRCT_REMOVE_LEGACY_ARCH=1",
 				);
 				OTHER_LDFLAGS = "$(inherited)";
+				PODFILE_DIR = "$(SRCROOT)";
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
@@ -709,6 +710,7 @@
 					"-DRCT_REMOVE_LEGACY_ARCH=1",
 				);
 				OTHER_LDFLAGS = "$(inherited)";
+				PODFILE_DIR = "$(SRCROOT)";
 				REACT_NATIVE_PATH = "${PODS_ROOT}/../../node_modules/react-native";
 				SDKROOT = iphoneos;
 				SWIFT_ENABLE_EXPLICIT_MODULES = NO;
@@ -750,12 +752,12 @@
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
-		E299AF84623C0517405C648F /* XCRemoteSwiftPackageReference "stripe-terminal-ios-spm" */ = {
+		4CD6F9F14109116B26EB6DA3 /* XCRemoteSwiftPackageReference "stripe-terminal-ios-spm" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/stripe/stripe-terminal-ios-spm";
 			requirement = {
 				kind = upToNextMinorVersion;
-				minimumVersion = 6.0.0;
+				minimumVersion = 6.2.0;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */
@@ -763,7 +765,7 @@
 /* Begin XCSwiftPackageProductDependency section */
 		D0FA31396E0A35C02B5B6699 /* StripeTerminal */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = E299AF84623C0517405C648F /* XCRemoteSwiftPackageReference "stripe-terminal-ios-spm" */;
+			package = 4CD6F9F14109116B26EB6DA3 /* XCRemoteSwiftPackageReference "stripe-terminal-ios-spm" */;
 			productName = StripeTerminal;
 		};
 /* End XCSwiftPackageProductDependency section */

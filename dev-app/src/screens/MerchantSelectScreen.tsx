@@ -7,7 +7,7 @@ import {
   TextInput,
 } from 'react-native';
 
-import { Picker } from '@react-native-picker/picker';
+import DropdownPicker from '../components/DropdownPicker';
 
 import { colors } from '../colors';
 import List from '../components/List';
@@ -178,7 +178,7 @@ export default function MerchantSelectScreen() {
         />
       </List>
       <List bolded={false} topSpacing={false} title="Select Merchant">
-        <Picker
+        <DropdownPicker
           selectedValue={account?.secretKey}
           style={styles.picker}
           itemStyle={styles.pickerItem}
@@ -186,14 +186,14 @@ export default function MerchantSelectScreen() {
           onValueChange={onSelectAccount}
         >
           {accounts.map((a) => (
-            <Picker.Item
+            <DropdownPicker.Item
               key={a.id}
               label={`${a.name} (${a.id})`}
               testID={a.id || 'no-id'}
               value={a.secretKey}
             />
           ))}
-        </Picker>
+        </DropdownPicker>
       </List>
       <List bolded={false} topSpacing={false} title="Remove Merchant(s)">
         <ListItem

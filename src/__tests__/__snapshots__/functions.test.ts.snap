@@ -57,6 +57,7 @@ exports[`functions.test.ts Functions snapshot ensure there are no unexpected cha
   "setSimulatedCard": [Function],
   "setSimulatedCollectInputsResult": [Function],
   "setSimulatedOfflineMode": [Function],
+  "setSimulatedSurchargeConsentResult": [Function],
   "setTapToPayUxConfiguration": [Function],
   "supportsReadersOfType": [Function],
 }

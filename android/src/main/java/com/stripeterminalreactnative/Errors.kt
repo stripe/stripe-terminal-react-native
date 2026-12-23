@@ -7,6 +7,7 @@ import com.stripe.stripeterminal.external.api.ApiError
 import com.stripe.stripeterminal.external.models.SetupError
 import com.stripe.stripeterminal.external.models.TerminalErrorCode
 import com.stripe.stripeterminal.external.models.TerminalException
+import kotlinx.coroutines.CancellationException
 
 /** Identifies who supplied the error instance, independent of its code or exception type. */
 internal enum class ErrorSource(val value: String) {
@@ -241,7 +242,27 @@ private fun WritableMap.addPlatformMetadata() {
 }
 
 /**
- * Requires a cancelable to be non-null, throwing TerminalException if null
+ * An error raised by the RN bridge itself, such as parameter validation or bridge state checks.
+ *
+ * [TerminalException] is final and is also what the native SDK throws, so the bridge wraps its own
+ * errors in this type to keep their source distinguishable. Mirrors `BridgeError` on iOS.
+ *
+ * @property error The error payload resolved to JavaScript
+ */
+internal class BridgeException(val error: TerminalException) : RuntimeException(error.errorMessage, error)
+
+/**
+ * Creates a [BridgeException] to throw for an error raised by the RN bridge.
+ *
+ * @param code The error code
+ * @param message The error message
+ * @return The exception to throw
+ */
+internal fun bridgeError(code: TerminalErrorCode, message: String): BridgeException =
+    BridgeException(TerminalException(code, message))
+
+/**
+ * Requires a cancelable to be non-null, throwing BridgeException if null
  *
  * Used to validate that a cancelable operation exists before attempting to cancel it.
  *
@@ -249,18 +270,18 @@ private fun WritableMap.addPlatformMetadata() {
  * @param cancelable The cancelable to validate
  * @param lazyMessage Lazy message provider for the exception
  * @return The non-null cancelable
- * @throws TerminalException with CANCEL_FAILED code if cancelable is null
+ * @throws BridgeException with CANCEL_FAILED code if cancelable is null
  */
-@Throws(TerminalException::class)
+@Throws(BridgeException::class)
 internal fun <T> requireCancelable(cancelable: T?, lazyMessage: () -> String): T {
-    return cancelable ?: throw TerminalException(
+    return cancelable ?: throw bridgeError(
         TerminalErrorCode.CANCEL_FAILED,
         lazyMessage()
     )
 }
 
 /**
- * Throws TerminalException if command is not null (indicating SDK is busy)
+ * Throws BridgeException if command is not null (indicating SDK is busy)
  *
  * Used to check if an operation is already in progress before starting a new one.
  *
@@ -268,12 +289,12 @@ internal fun <T> requireCancelable(cancelable: T?, lazyMessage: () -> String): T
  * @param command The current command being executed, or null if SDK is idle
  * @param lazyMessage Lazy message provider for the exception
  * @return Unit? Always returns null if successful
- * @throws TerminalException with READER_BUSY code if command is not null
+ * @throws BridgeException with READER_BUSY code if command is not null
  */
-@Throws(TerminalException::class)
+@Throws(BridgeException::class)
 internal fun <T> throwIfBusy(command: T?, lazyMessage: () -> String): Unit? {
     return command?.run {
-        throw TerminalException(
+        throw bridgeError(
             TerminalErrorCode.READER_BUSY,
             lazyMessage()
         )
@@ -281,7 +302,7 @@ internal fun <T> throwIfBusy(command: T?, lazyMessage: () -> String): Unit? {
 }
 
 /**
- * Requires a non-null parameter, throwing TerminalException if null
+ * Requires a non-null parameter, throwing BridgeException if null
  *
  * Used to validate required parameters in SDK methods.
  *
@@ -289,20 +310,20 @@ internal fun <T> throwIfBusy(command: T?, lazyMessage: () -> String): Unit? {
  * @param input The parameter to validate
  * @param lazyMessage Lazy message provider for the exception
  * @return The non-null parameter
- * @throws TerminalException with INVALID_REQUIRED_PARAMETER code if input is null
+ * @throws BridgeException with INVALID_REQUIRED_PARAMETER code if input is null
  */
-@Throws(TerminalException::class)
+@Throws(BridgeException::class)
 internal fun <T> requireNonNullParameter(input: T?, lazyMessage: () -> String): T {
-    return input ?: throw TerminalException(
+    return input ?: throw bridgeError(
         TerminalErrorCode.INVALID_REQUIRED_PARAMETER,
         lazyMessage()
     )
 }
 
 /**
- * Executes a block and resolves promise with error if TerminalException is thrown
+ * Executes a block and resolves promise with error if any exception is thrown
  *
- * Resolves RN bridge exceptions; SDK errors must supply their source at the SDK boundary.
+ * See [resolveException] for how the error source is attributed.
  *
  * @param promise The React Native promise to resolve with error if exception occurs
  * @param block The block to execute
@@ -310,15 +331,15 @@ internal fun <T> requireNonNullParameter(input: T?, lazyMessage: () -> String): 
 internal fun withExceptionResolver(promise: Promise, block: () -> Unit) {
     try {
         block()
-    } catch (e: TerminalException) {
-        promise.resolve(createError(e, ErrorSource.RN))
+    } catch (e: Exception) {
+        promise.resolveException(e)
     }
 }
 
 /**
- * Executes a suspending block and resolves promise with error if TerminalException is thrown
+ * Executes a suspending block and resolves promise with error if any exception is thrown
  *
- * Resolves RN bridge exceptions; SDK errors must supply their source at the SDK boundary.
+ * See [resolveException] for how the error source is attributed.
  *
  * @param promise The React Native promise to resolve with error if exception occurs
  * @param block The suspending block to execute
@@ -326,10 +347,43 @@ internal fun withExceptionResolver(promise: Promise, block: () -> Unit) {
 internal suspend fun withSuspendExceptionResolver(promise: Promise, block: suspend () -> Unit) {
     try {
         block()
-    } catch (e: TerminalException) {
-        promise.resolve(createError(e, ErrorSource.RN))
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        promise.resolveException(e)
     }
 }
+
+/**
+ * Resolves an exception thrown synchronously from a bridge method.
+ *
+ * - [BridgeException]: raised by the bridge, so [ErrorSource.RN].
+ * - [TerminalException]: only the native SDK throws it directly, so [ErrorSource.NATIVE].
+ * - [IllegalArgumentException]: an argument was rejected, so INVALID_REQUIRED_PARAMETER. The native
+ *   SDK validates most parameter objects with `require()`, which carries no Terminal error code,
+ *   so the bridge supplies the error instance and it is attributed to [ErrorSource.RN]; the
+ *   thrower can't be identified for the reason below. Its type is kept in `underlyingError`.
+ * - Anything else is resolved as UNEXPECTED_SDK_ERROR instead of escaping the bridge as a JS
+ *   `Exception in HostFunction` error. It is attributed to [ErrorSource.RN]: most of these are
+ *   bridge failures such as [ReadableMap] argument errors, and the thrower can't be identified
+ *   reliably (R8 renames classes in release builds). This includes the rare non-[TerminalException]
+ *   thrown by a native SDK call; its type is kept in `underlyingError`.
+ */
+private fun Promise.resolveException(e: Exception) {
+    val error = when (e) {
+        is BridgeException -> createError(e.error, ErrorSource.RN)
+        is TerminalException -> createError(e, ErrorSource.NATIVE)
+        is IllegalArgumentException -> createError(e.asInvalidParameterError(), ErrorSource.RN)
+        else -> createError(e.asUnexpectedError(), ErrorSource.RN)
+    }
+    resolve(error)
+}
+
+private fun IllegalArgumentException.asInvalidParameterError(): TerminalException =
+    TerminalException(TerminalErrorCode.INVALID_REQUIRED_PARAMETER, message ?: "Invalid parameter", this)
+
+private fun Exception.asUnexpectedError(): TerminalException =
+    TerminalException(TerminalErrorCode.UNEXPECTED_SDK_ERROR, message ?: ErrorConstants.UNKNOWN_ERROR_MESSAGE, this)
 
 /**
  * Converts Android Terminal SDK TerminalErrorCode to React Native error code string
@@ -412,6 +466,7 @@ fun TerminalErrorCode.convertToReactNativeErrorCode(): String = when (this) {
     // Payment
     TerminalErrorCode.DECLINED_BY_STRIPE_API -> "DECLINED_BY_STRIPE_API"
     TerminalErrorCode.DECLINED_BY_READER -> "DECLINED_BY_READER"
+    TerminalErrorCode.FLEET_PURCHASE_RESTRICTION_VIOLATED -> "FLEET_PURCHASE_RESTRICTION_VIOLATED"
     TerminalErrorCode.INVALID_INSTALLMENT_PLAN -> "INVALID_INSTALLMENT_PLAN"
 
     // Network

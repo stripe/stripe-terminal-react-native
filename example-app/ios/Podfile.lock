@@ -44,7 +44,7 @@ PODS:
     - ExpoModulesCore
   - ExpoLogBox (58.0.12):
     - React-Core
-  - ExpoModulesCore (58.0.23):
+  - ExpoModulesCore (58.0.29):
     - ExpoModulesJSI
     - hermes-engine
     - RCTRequired
@@ -69,13 +69,13 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - ExpoModulesJSI (58.0.16):
+  - ExpoModulesJSI (58.0.21):
     - React-Core
     - ReactCommon
-  - ExpoModulesWorklets (58.0.23):
+  - ExpoModulesWorklets (58.0.29):
     - ExpoModulesCore
     - ExpoModulesJSI
-  - ExpoModulesWorkletsAdapter (58.0.23):
+  - ExpoModulesWorkletsAdapter (58.0.29):
     - ExpoModulesCore
     - ExpoModulesJSI
     - ExpoModulesWorklets
@@ -2481,10 +2481,10 @@ SPEC CHECKSUMS:
   ExpoFont: 53718e7372a57709168586186d104f9e876a4f87
   ExpoKeepAwake: 4b1d72985be0a6762469631fb767160859ce4284
   ExpoLogBox: 2300905d143a11a7a7d2110dbc7c1f074ca297c9
-  ExpoModulesCore: 92e114a0c496a66271cec57afed499b8d8c661dd
-  ExpoModulesJSI: 409f302788ded75f41f3a77f34196b58b3f1de56
-  ExpoModulesWorklets: fb1287e4df994a8d84fb288c8eb89a423ea153b4
-  ExpoModulesWorkletsAdapter: 142a4ab318a6929cfcf8749f834b028d6765fccc
+  ExpoModulesCore: 60711613c76f8f126a13960d32af5e61a14d033d
+  ExpoModulesJSI: 738b08f40f9e03617948013e013ca0c31885259e
+  ExpoModulesWorklets: 0e27f72883bb2902b77c0c4180c988a0bb76af32
+  ExpoModulesWorkletsAdapter: 738ba8223855ad4a6cb6241146c4455287bf9965
   ExpoSplashScreen: 800429a79899872e7485812d9b89746014c97d45
   fast_float: 908e5ee35999f3d91af4b962ac951acac591866c
   FBLazyVector: 953381a667ad5f4119b929026e53c4f3aa0da7e7

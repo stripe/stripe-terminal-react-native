@@ -298,6 +298,8 @@ workflows:
                 set -e
                 rbenv install --skip-existing 3.2.3
                 rbenv local 3.2.3
+                # `yarn pods` runs under `bundle exec` so `pod install` loads the json pinned in
+                # dev-app/Gemfile.lock (podspec checksums depend on the json version).
                 yarn pods
                 echo "Checking for diffs in pod lockfile, if this fails please ensure all dependencies are up to date"
                 # RN 0.85 prebuilt pods embed absolute paths in podspecs, making their

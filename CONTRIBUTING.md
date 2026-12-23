@@ -22,6 +22,10 @@ To start the packager:
 yarn dev-app start
 ```
 
+The packager only listens on `127.0.0.1`, so other machines on your network can't reach it. `yarn dev-app ios` and `yarn dev-app android` don't start a packager themselves, so start it first. iOS simulators, Android emulators, and USB-connected Android devices (through `adb reverse`) work as before.
+
+A debug build on a physical iOS device embeds a JavaScript bundle, so the dev-app launches there without the packager. It can't reach a packager on `127.0.0.1`, so rebuild the app to pick up JavaScript changes.
+
 To run the dev-app on Android:
 
 ```sh
@@ -90,9 +94,9 @@ The `package.json` file contains various scripts for common tasks:
 - `yarn typescript`: type-check files with TypeScript.
 - `yarn lint`: lint files with ESLint.
 - `yarn test`: run unit tests with Jest.
-- `yarn example start`: start the Metro server for the example app.
-- `yarn example android`: run the example app on Android.
-- `yarn example ios`: run the example app on iOS.
+- `yarn example-app start`: start the Metro server for the example app. Run it before `yarn example-app android` or `yarn example-app ios`; on a physical iOS device the example app loads its JavaScript from Metro, so use `yarn example-app start:lan` there.
+- `yarn example-app android`: run the example app on Android.
+- `yarn example-app ios`: run the example app on iOS.
 
 ### Sending a pull request
 

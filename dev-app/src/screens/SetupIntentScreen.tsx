@@ -24,7 +24,7 @@ import type { RouteParamList } from '../App';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view';
 import List from '../components/List';
 import ListItem from '../components/ListItem';
-import { Picker } from '@react-native-picker/picker';
+import DropdownPicker from '../components/DropdownPicker';
 import type { NavigationProp } from '@react-navigation/native';
 
 const ALLOW_REDISPLAY = [
@@ -61,7 +61,7 @@ export default function SetupIntentScreen() {
   // Customer lookup requires internet access. Leave the optional customer unset
   // so the SDK can create SetupIntents while offline.
   const setupIntentParams: CreateSetupIntentParams =
-    motoConfiguration != undefined
+    motoConfiguration !== undefined
       ? { paymentMethodTypes: [PaymentMethodType.Card] }
       : {};
 
@@ -336,7 +336,7 @@ export default function SetupIntentScreen() {
       {discoveryMethod === 'internet' && (
         <List bolded={false} topSpacing={false} title="TRANSACTION FEATURES">
           <List bolded={false} topSpacing={false} title="Customer Cancellation">
-            <Picker
+            <DropdownPicker
               selectedValue={customerCancellation}
               style={styles.picker}
               itemStyle={styles.pickerItem}
@@ -346,19 +346,19 @@ export default function SetupIntentScreen() {
               }
             >
               {CUSTOMER_CANCELLATION.map((a) => (
-                <Picker.Item
+                <DropdownPicker.Item
                   key={a.value}
                   label={a.label}
                   testID={a.value}
                   value={a.value}
                 />
               ))}
-            </Picker>
+            </DropdownPicker>
           </List>
         </List>
       )}
       <List bolded={false} topSpacing={false} title="Set Allow Redisplay">
-        <Picker
+        <DropdownPicker
           selectedValue={allowRedisplay}
           style={styles.picker}
           itemStyle={styles.pickerItem}
@@ -366,17 +366,17 @@ export default function SetupIntentScreen() {
           onValueChange={(value) => setAllowRedisplay(value as AllowRedisplay)}
         >
           {ALLOW_REDISPLAY.map((a) => (
-            <Picker.Item
+            <DropdownPicker.Item
               key={a.value}
               label={a.label}
               testID={a.value}
               value={a.value}
             />
           ))}
-        </Picker>
+        </DropdownPicker>
       </List>
       <List bolded={false} topSpacing={false} title="Set Collection Reason">
-        <Picker
+        <DropdownPicker
           selectedValue={collectReason}
           style={styles.picker}
           itemStyle={styles.pickerItem}
@@ -384,14 +384,14 @@ export default function SetupIntentScreen() {
           onValueChange={(value) => setCollectReason(value as CollectionReason)}
         >
           {COLLECTION_REASON.map((a) => (
-            <Picker.Item
+            <DropdownPicker.Item
               key={a.value}
               label={a.label}
               testID={a.value}
               value={a.value}
             />
           ))}
-        </Picker>
+        </DropdownPicker>
       </List>
       <List bolded={false} topSpacing={false} title="Moto">
         <ListItem
@@ -399,7 +399,7 @@ export default function SetupIntentScreen() {
           rightElement={
             <Switch
               testID="moto"
-              value={motoConfiguration != undefined}
+              value={motoConfiguration !== undefined}
               onValueChange={(value) => {
                 if (value) {
                   setMotoConfiguration({});
@@ -412,11 +412,11 @@ export default function SetupIntentScreen() {
         />
         <ListItem
           title="Skip Cvc"
-          visible={motoConfiguration != undefined}
+          visible={motoConfiguration !== undefined}
           rightElement={
             <Switch
               testID="motoSkipCvc"
-              value={motoConfiguration?.skipCvc == true}
+              value={motoConfiguration?.skipCvc === true}
               onValueChange={(value) =>
                 setMotoConfiguration((state) => ({
                   ...state,

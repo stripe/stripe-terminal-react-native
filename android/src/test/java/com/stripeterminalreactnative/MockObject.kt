@@ -5,6 +5,7 @@ import com.facebook.react.bridge.JavaOnlyMap
 import com.stripe.stripeterminal.external.api.ApiError
 import com.stripe.stripeterminal.external.api.ApiErrorType
 import com.stripe.stripeterminal.external.models.AffirmDetails
+import com.stripe.stripeterminal.external.models.AlipayPlusDetails
 import com.stripe.stripeterminal.external.models.AmountDetails
 import com.stripe.stripeterminal.external.models.CardDetails
 import com.stripe.stripeterminal.external.models.CardNetworks
@@ -239,6 +240,7 @@ fun mockPaymentMethod() = mockk<PaymentMethod>(relaxed = true) {
     every { paypayDetails } returns mockPaypayDetails()
     every { klarnaDetails } returns mockKlarnaDetails()
     every { swishDetails } returns mockSwishDetails()
+    every { alipayPlusDetails } returns mockAlipayPlusDetails()
     every { cardDetails } returns mockCardDetails()
     every { customer } returns "myCustomer"
     every { id } returns "myId"
@@ -256,6 +258,7 @@ fun expectedPaymentMethod() = JavaOnlyMap().apply {
     putMap("paypayDetails", expectedPaypayDetails())
     putMap("klarnaDetails", expectedKlarnaDetails())
     putMap("swishDetails", expectedSwishDetails())
+    putMap("alipayPlusDetails", expectedAlipayPlusDetails())
     putMap("cardDetails", expectedCardDetails())
     putString("customer", "myCustomer")
     putString("id", "myId")
@@ -369,6 +372,7 @@ fun expectedSetupError() = JavaOnlyMap().apply {
 }
 
 fun mockPaymentIntent() = mockk<PaymentIntent>(relaxed = true) {
+    every { hooks } returns null
     every { id } returns "myId"
     every { amount } returns 123
     every { amountCapturable } returns 234
@@ -525,6 +529,7 @@ fun mockPaymentMethodDetails() =
         every { paypayDetails } returns mockPaypayDetails()
         every { klarnaDetails } returns mockKlarnaDetails()
         every { swishDetails } returns mockSwishDetails()
+        every { alipayPlusDetails } returns mockAlipayPlusDetails()
         every { cardDetails } returns mockCardDetails()
         every { type } returns PaymentMethodType.CARD
     }
@@ -538,6 +543,7 @@ fun expectedPaymentMethodDetails() = JavaOnlyMap().apply {
     putMap("paypayDetails", expectedPaypayDetails())
     putMap("klarnaDetails", expectedKlarnaDetails())
     putMap("swishDetails", expectedSwishDetails())
+    putMap("alipayPlusDetails", expectedAlipayPlusDetails())
     putMap("cardDetails", expectedCardDetails())
     putString("type", "card")
 }
@@ -718,6 +724,16 @@ fun mockSwishDetails() = mockk<SwishDetails>(relaxed = true) {
 }
 
 fun expectedSwishDetails() = JavaOnlyMap().apply {
+    putString("location", "location")
+    putString("reader", "reader")
+}
+
+fun mockAlipayPlusDetails() = mockk<AlipayPlusDetails>(relaxed = true) {
+    every { location } returns "location"
+    every { reader } returns "reader"
+}
+
+fun expectedAlipayPlusDetails() = JavaOnlyMap().apply {
     putString("location", "location")
     putString("reader", "reader")
 }

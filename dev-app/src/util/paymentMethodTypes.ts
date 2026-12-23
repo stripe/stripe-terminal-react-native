@@ -10,6 +10,7 @@ export const PAYMENT_METHOD_TYPES = [
   'affirm',
   'afterpay_clearpay',
   'alipay',
+  'alipay_plus',
   'alma',
   'amazon_pay',
   'au_becs_debit',
